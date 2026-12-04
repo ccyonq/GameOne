@@ -6,8 +6,6 @@ import {
   Disc,
   Droplets,
   Flame,
-  Maximize,
-  Minimize,
   Orbit,
   Pause,
   Play,
@@ -27,11 +25,6 @@ import {
 import { RARITY_COLORS } from '../data/loot';
 import { GameEngine } from '../engine/GameEngine';
 import { soundEngine } from '../services/audio';
-import {
-  isFullscreenActive,
-  requestImmersiveFullscreen,
-  toggleImmersiveFullscreen,
-} from '../services/fullscreen';
 import {
   ComputedHeroStats,
   EquippedGear,
@@ -108,13 +101,6 @@ export const GameCanvasHUD: React.FC<GameCanvasHUDProps> = ({
   const [isPaused, setIsPaused] = useState(false);
   const [runResult, setRunResult] = useState<RunResult | null>(null);
   const [muted, setMuted] = useState(soundEngine.isMuted());
-  const [fullscreen, setFullscreen] = useState(isFullscreenActive());
-
-  useEffect(() => {
-    const onFsChange = () => setFullscreen(isFullscreenActive());
-    document.addEventListener('fullscreenchange', onFsChange);
-    return () => document.removeEventListener('fullscreenchange', onFsChange);
-  }, []);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -176,14 +162,7 @@ export const GameCanvasHUD: React.FC<GameCanvasHUDProps> = ({
   const dashOffset = dashCircumference * (1 - hud.dashCooldownRatio);
 
   return (
-    <div
-      className="relative h-full w-full overflow-hidden bg-[#0b0714] select-none"
-      onPointerDown={() => {
-        if (!fullscreen && window.matchMedia('(pointer: coarse)').matches) {
-          void requestImmersiveFullscreen().then(setFullscreen);
-        }
-      }}
-    >
+    <div className="relative h-full w-full overflow-hidden bg-[#0b0714] select-none">
       {/* 60 FPS HTML5 Canvas — fills 100% edge-to-edge including behind camera cutout */}
       <canvas ref={canvasRef} className="block h-full w-full touch-none" />
 
@@ -478,20 +457,6 @@ export const GameCanvasHUD: React.FC<GameCanvasHUDProps> = ({
               >
                 {muted ? <VolumeX className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />}
                 <span>{muted ? t(lang, 'soundOff') : t(lang, 'soundOn')}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  void toggleImmersiveFullscreen().then(setFullscreen);
-                }}
-                className="flex items-center gap-1.5 rounded-lg border border-white/20 bg-white/10 px-3 py-1.5 text-xs font-semibold text-white hover:bg-white/15"
-              >
-                {fullscreen ? (
-                  <Minimize className="h-3.5 w-3.5" />
-                ) : (
-                  <Maximize className="h-3.5 w-3.5" />
-                )}
-                <span>{fullscreen ? t(lang, 'exitFullscreenBtn') : t(lang, 'fullscreenBtn')}</span>
               </button>
             </div>
 

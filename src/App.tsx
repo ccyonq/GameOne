@@ -18,7 +18,7 @@ import {
   sendItemsToAltar,
 } from './data/loot';
 import { soundEngine } from './services/audio';
-import { requestImmersiveFullscreen } from './services/fullscreen';
+import { enforceImmersiveFullscreen, requestImmersiveFullscreen } from './services/fullscreen';
 import {
   continueAsGuestSession,
   loadCloudSave,
@@ -84,6 +84,11 @@ export default function App() {
     },
     [firebaseUser]
   );
+
+  // 0. Force immersive fullscreen immediately on startup and on any interaction
+  useEffect(() => {
+    return enforceImmersiveFullscreen();
+  }, []);
 
   // 1. Mandatory Version Check #1: Automatically on App Startup
   useEffect(() => {
