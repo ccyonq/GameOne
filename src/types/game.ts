@@ -132,11 +132,16 @@ export interface TraitCard {
   id: string;
   titleKey: string;
   descKey: string;
-  category: 'class' | 'universal';
+  category: 'skill' | 'class' | 'universal';
   weaponClass?: WeaponClass;
   statTag: string;
   maxRank: number;
   currentRank: number;
+}
+
+export interface ActiveSkillSummary {
+  id: string;
+  rank: number;
 }
 
 export interface RunHudState {
@@ -166,6 +171,7 @@ export interface RunHudState {
     until: number;
   } | null;
   revivalsLeft: number;
+  activeSkills: ActiveSkillSummary[];
 }
 
 export interface RunResult {

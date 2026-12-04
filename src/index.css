@@ -10,16 +10,41 @@
   html,
   body,
   #root {
-    height: 100%;
-    width: 100%;
+    position: fixed;
+    inset: 0;
+    height: 100dvh;
+    width: 100dvw;
+    min-height: 100dvh;
     margin: 0;
     padding: 0;
+    overflow: hidden;
     background-color: #0b0714;
     color: #f3effa;
     font-family: var(--font-sans);
     overscroll-behavior: none;
     -webkit-tap-highlight-color: transparent;
+    user-select: none;
   }
+}
+
+/* Safe-area padding utilities so HUD & Hub controls clear phone camera cutouts while canvas fills 100% edge-to-edge */
+.safe-inset-x {
+  padding-left: max(0.625rem, env(safe-area-inset-left));
+  padding-right: max(0.625rem, env(safe-area-inset-right));
+}
+
+.safe-inset-top {
+  top: max(0.5rem, env(safe-area-inset-top));
+}
+
+.safe-dash-pos {
+  right: max(0.875rem, env(safe-area-inset-right));
+  bottom: max(0.875rem, env(safe-area-inset-bottom));
+}
+
+.safe-header-px {
+  padding-left: max(0.75rem, env(safe-area-inset-left));
+  padding-right: max(0.75rem, env(safe-area-inset-right));
 }
 
 .font-display {

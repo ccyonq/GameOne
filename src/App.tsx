@@ -18,6 +18,7 @@ import {
   sendItemsToAltar,
 } from './data/loot';
 import { soundEngine } from './services/audio';
+import { requestImmersiveFullscreen } from './services/fullscreen';
 import {
   continueAsGuestSession,
   loadCloudSave,
@@ -171,6 +172,7 @@ export default function App() {
 
   const handleConfirmEnterRealm = useCallback(() => {
     soundEngine.playLevelUpGong();
+    void requestImmersiveFullscreen();
     setShowRiskModal(false);
     setScreen('playing');
   }, []);

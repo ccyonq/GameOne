@@ -13,15 +13,19 @@ import {
   drawArenaGround,
   drawCombatEffects,
   drawEnemyChibi,
+  drawGroundPools,
   drawPickup,
   drawPlayerChibi,
   EnemyKind,
   RenderEnemy,
   RenderFloatingText,
+  RenderGroundPool,
+  RenderLightningBolt,
   RenderParticle,
   RenderPickup,
   RenderProjectile,
   RenderRitualCircle,
+  RenderShockwave,
   RenderSlash,
   WorldProp,
 } from './ChibiRenderer';
@@ -34,6 +38,7 @@ interface Enemy extends RenderEnemy {
   attackCooldown: number;
   bossAttackTimer: number;
   orbitHitCooldown: number;
+  slowTimer: number;
 }
 
 interface Projectile extends RenderProjectile {
@@ -43,7 +48,20 @@ interface Projectile extends RenderProjectile {
   isPlayer: boolean;
   life: number;
   applyPoison?: boolean;
+  applyBurn?: boolean;
   isCrit?: boolean;
+  homing?: boolean;
+  aoeRadius?: number;
+  boomerang?: {
+    returning: boolean;
+    outTime: number;
+    speed: number;
+  };
+}
+
+interface GroundPool extends RenderGroundPool {
+  dps: number;
+  tickTimer: number;
 }
 
 interface Pickup extends RenderPickup {
@@ -58,8 +76,67 @@ interface EngineCallbacks {
 
 const WORLD_SIZE = 3000;
 const RUN_TARGET_SEC = 15 * 60; // 15 minutes
+const MAX_OWNED_ACTIVE_SKILLS = 4;
+
+const ACTIVE_SKILL_IDS = [
+  'skill_lightning',
+  'skill_holywater',
+  'skill_wisps',
+  'skill_chakram',
+  'skill_naga',
+  'skill_saisin',
+] as const;
 
 const ALL_TRAITS: Omit<TraitCard, 'currentRank'>[] = [
+  // Active Thai Folklore Skills (Auto-Cast)
+  {
+    id: 'skill_lightning',
+    titleKey: 'trait.skill_lightning.title',
+    descKey: 'trait.skill_lightning.desc',
+    category: 'skill',
+    statTag: 'Auto Bolt · AoE Shock',
+    maxRank: 5,
+  },
+  {
+    id: 'skill_holywater',
+    titleKey: 'trait.skill_holywater.title',
+    descKey: 'trait.skill_holywater.desc',
+    category: 'skill',
+    statTag: 'Slow 40% · Burn Pool',
+    maxRank: 5,
+  },
+  {
+    id: 'skill_wisps',
+    titleKey: 'trait.skill_wisps.title',
+    descKey: 'trait.skill_wisps.desc',
+    category: 'skill',
+    statTag: 'Homing Wisps · Burst',
+    maxRank: 5,
+  },
+  {
+    id: 'skill_chakram',
+    titleKey: 'trait.skill_chakram.title',
+    descKey: 'trait.skill_chakram.desc',
+    category: 'skill',
+    statTag: 'Boomerang · Pierce',
+    maxRank: 5,
+  },
+  {
+    id: 'skill_naga',
+    titleKey: 'trait.skill_naga.title',
+    descKey: 'trait.skill_naga.desc',
+    category: 'skill',
+    statTag: 'Radial Fireballs · Burn',
+    maxRank: 5,
+  },
+  {
+    id: 'skill_saisin',
+    titleKey: 'trait.skill_saisin.title',
+    descKey: 'trait.skill_saisin.desc',
+    category: 'skill',
+    statTag: 'AoE Ring · Knockback',
+    maxRank: 5,
+  },
   // Exorcist
   {
     id: 'ex_cleave',
@@ -225,7 +302,7 @@ export class GameEngine {
   // Progression state
   private level = 1;
   private xp = 0;
-  private xpToNext = 30;
+  private xpToNext = 36;
   private elapsedSec = 0;
   private kills = 0;
   private goldEarned = 0;
@@ -237,7 +314,9 @@ export class GameEngine {
   // Timers & milestones
   private attackTimer = 0;
   private ritualTimer = 0;
+  private skillTimers: Record<string, number> = {};
   private spawnTimer = 0;
+  private nextSwarmSec = 50;
   private nextEliteSec = 120;
   private spawnedPreta = false;
   private spawnedMaeNak = false;
@@ -249,6 +328,9 @@ export class GameEngine {
   private projectiles: Projectile[] = [];
   private slashes: RenderSlash[] = [];
   private rituals: RenderRitualCircle[] = [];
+  private lightningBolts: RenderLightningBolt[] = [];
+  private groundPools: GroundPool[] = [];
+  private shockwaves: RenderShockwave[] = [];
   private particles: RenderParticle[] = [];
   private floatingTexts: RenderFloatingText[] = [];
   private pickups: Pickup[] = [];
@@ -294,9 +376,10 @@ export class GameEngine {
     this.bindInputs();
     this.handleResize();
 
-    // Seed initial small welcoming wave so action starts immediately
-    for (let i = 0; i < 6; i++) {
-      this.spawnEnemy('phi_tai_hong', false, false);
+    // Seed initial lively welcoming wave so action feels engaging right away without being overwhelming
+    for (let i = 0; i < 12; i++) {
+      const kind: EnemyKind = i < 8 ? 'phi_tai_hong' : 'kuman_thong';
+      this.spawnEnemy(kind, false, false);
     }
   }
 
@@ -528,6 +611,15 @@ export class GameEngine {
         this.stats.critChance = Math.min(0.9, this.stats.critChance + 0.1);
         this.stats.critDamage += 0.25;
         break;
+      case 'skill_lightning':
+      case 'skill_holywater':
+      case 'skill_wisps':
+      case 'skill_chakram':
+      case 'skill_naga':
+      case 'skill_saisin':
+        // Fire newly unlocked or upgraded skill quickly for immediate gratification
+        this.skillTimers[traitId] = Math.min(this.skillTimers[traitId] ?? 0.25, 0.25);
+        break;
     }
 
     this.paused = false;
@@ -536,21 +628,43 @@ export class GameEngine {
 
   private rollLevelUpCards(): TraitCard[] {
     const wc = this.stats.weaponClass;
-    const pool = ALL_TRAITS.filter(
+    const ownedSkills = ACTIVE_SKILL_IDS.filter((id) => (this.traitRanks[id] || 0) > 0);
+    const canUnlockNewSkill = ownedSkills.length < MAX_OWNED_ACTIVE_SKILLS;
+
+    const skillPool = ALL_TRAITS.filter((t) => {
+      if (t.category !== 'skill') return false;
+      const rank = this.traitRanks[t.id] || 0;
+      if (rank >= t.maxRank) return false;
+      return rank > 0 || canUnlockNewSkill;
+    });
+
+    const classPool = ALL_TRAITS.filter(
       (t) =>
-        (t.category === 'universal' || t.weaponClass === wc) &&
+        t.category === 'class' &&
+        t.weaponClass === wc &&
         (this.traitRanks[t.id] || 0) < t.maxRank
     );
-    const classPool = pool.filter((t) => t.category === 'class');
-    const uniPool = pool.filter((t) => t.category === 'universal');
+
+    const uniPool = ALL_TRAITS.filter(
+      (t) => t.category === 'universal' && (this.traitRanks[t.id] || 0) < t.maxRank
+    );
 
     const picked: Omit<TraitCard, 'currentRank'>[] = [];
-    // Prioritize at least 1 class card if available
+
+    // Slot 1: Prioritize an Active Skill so every level-up feels impactful and fun
+    if (skillPool.length > 0) {
+      const idx = Math.floor(Math.random() * skillPool.length);
+      picked.push(skillPool.splice(idx, 1)[0]);
+    }
+
+    // Slot 2: Prioritize a Class Trait
     if (classPool.length > 0) {
       const idx = Math.floor(Math.random() * classPool.length);
       picked.push(classPool.splice(idx, 1)[0]);
     }
-    const rest = [...classPool, ...uniPool];
+
+    // Slot 3 (and backfill): Mix of remaining skills, class traits, and universal perks
+    const rest = [...skillPool, ...classPool, ...uniPool];
     while (picked.length < 3 && rest.length > 0) {
       const idx = Math.floor(Math.random() * rest.length);
       picked.push(rest.splice(idx, 1)[0]);
@@ -621,8 +735,10 @@ export class GameEngine {
     // 2. Spawner & Escalation Milestones
     this.updateSpawner(dt);
 
-    // 3. Auto-Aim & Weapon-Class Attacks
+    // 3. Auto-Aim, Weapon-Class Attacks & Active Skills
     this.updatePlayerCombat(dt);
+    this.updateActiveSkills(dt);
+    this.updateGroundPools(dt);
 
     // 4. Update Enemies & Collisions
     this.updateEnemies(dt);
@@ -655,12 +771,39 @@ export class GameEngine {
   }
 
   private updateSpawner(dt: number): void {
-    // Elite every 2 minutes
+    const minute = this.elapsedSec / 60;
+
+    // Periodic Encirclement Swarm Surge every 45s (starts at 0:50 so opening minute stays approachable)
+    if (this.elapsedSec >= this.nextSwarmSec && this.elapsedSec < RUN_TARGET_SEC - 15) {
+      this.nextSwarmSec += 45;
+      const ringCount = Math.min(24, 10 + Math.floor(minute * 1.15));
+      const surgeKind: EnemyKind =
+        minute < 2.2
+          ? 'kuman_thong'
+          : minute < 5.5
+          ? 'phi_pop'
+          : Math.random() < 0.55
+          ? 'phi_pop'
+          : 'krasue';
+      for (let i = 0; i < ringCount; i++) {
+        const ang = (i / ringCount) * Math.PI * 2 + (Math.random() - 0.5) * 0.12;
+        this.spawnEnemy(surgeKind, false, false, ang, 460 + Math.random() * 55);
+      }
+      this.setBanner('swarmAlert', 'warning', 2.4);
+    }
+
+    // Elite every 2 minutes (spawns 2 elites simultaneously after minute 10!)
     if (this.elapsedSec >= this.nextEliteSec && this.elapsedSec < RUN_TARGET_SEC) {
       this.nextEliteSec += 120;
-      const kinds: EnemyKind[] = ['phi_tai_hong', 'kuman_thong', 'phi_pop', 'krasue'];
-      const kind = kinds[Math.floor(Math.random() * kinds.length)];
-      this.spawnEnemy(kind, true, false);
+      const kinds: EnemyKind[] =
+        minute < 4
+          ? ['phi_tai_hong', 'kuman_thong', 'phi_pop']
+          : ['phi_tai_hong', 'kuman_thong', 'phi_pop', 'krasue'];
+      const eliteCount = minute >= 10 ? 2 : 1;
+      for (let e = 0; e < eliteCount; e++) {
+        const kind = kinds[Math.floor(Math.random() * kinds.length)];
+        this.spawnEnemy(kind, true, false);
+      }
       soundEngine.playBossHorn();
       this.setBanner('eliteAlert', 'warning', 2.8);
     }
@@ -689,112 +832,132 @@ export class GameEngine {
       this.setBanner('bossAlertPhayaYom', 'boss', 5, 'boss.phayayom');
     }
 
-    // Regular wave spawns
-    const minute = this.elapsedSec / 60;
-    const maxEnemies = Math.min(85, Math.floor(16 + minute * 5.2));
-    const spawnInterval = Math.max(0.28, 1.35 - minute * 0.07);
+    // Regular bullet-heaven wave spawns — active from minute 0, densely escalating through minute 15
+    const maxEnemies = Math.min(135, Math.floor(38 + minute * 7.2));
+    const spawnInterval = Math.max(0.2, 0.85 - minute * 0.048);
 
     this.spawnTimer -= dt;
     if (this.spawnTimer <= 0 && this.enemies.length < maxEnemies) {
       this.spawnTimer = spawnInterval;
-      const count = minute > 8 ? 3 : minute > 3 ? 2 : 1;
+      const count =
+        minute >= 12 ? 6 : minute >= 9 ? 5 : minute >= 5 ? 4 : minute >= 2 ? 3 : 2;
+      const clusterAngle = Math.random() * Math.PI * 2;
       for (let i = 0; i < count; i++) {
-        this.spawnEnemy(this.pickWaveEnemyKind(minute), false, false);
+        if (this.enemies.length >= maxEnemies) break;
+        const spreadAng = clusterAngle + (Math.random() - 0.5) * 0.9;
+        this.spawnEnemy(this.pickWaveEnemyKind(minute), false, false, spreadAng);
       }
     }
   }
 
   private pickWaveEnemyKind(minute: number): EnemyKind {
     const r = Math.random();
-    if (minute < 2) {
-      return r < 0.65 ? 'phi_tai_hong' : 'kuman_thong';
+    if (minute < 1.5) {
+      return r < 0.68 ? 'phi_tai_hong' : 'kuman_thong';
     }
-    if (minute < 5) {
-      if (r < 0.4) return 'phi_tai_hong';
+    if (minute < 4) {
+      if (r < 0.38) return 'phi_tai_hong';
       if (r < 0.72) return 'kuman_thong';
       return 'phi_pop';
     }
-    if (r < 0.28) return 'phi_tai_hong';
-    if (r < 0.52) return 'kuman_thong';
-    if (r < 0.78) return 'phi_pop';
+    if (minute < 8) {
+      if (r < 0.25) return 'phi_tai_hong';
+      if (r < 0.48) return 'kuman_thong';
+      if (r < 0.78) return 'phi_pop';
+      return 'krasue';
+    }
+    // Late game intense mix
+    if (r < 0.16) return 'phi_tai_hong';
+    if (r < 0.34) return 'kuman_thong';
+    if (r < 0.68) return 'phi_pop';
     return 'krasue';
   }
 
-  private spawnEnemy(kind: EnemyKind, isElite: boolean, isBoss: boolean): void {
-    const angle = Math.random() * Math.PI * 2;
-    const dist = 540 + Math.random() * 140;
+  private spawnEnemy(
+    kind: EnemyKind,
+    isElite: boolean,
+    isBoss: boolean,
+    forcedAngle?: number,
+    forcedDist?: number
+  ): void {
+    const angle = forcedAngle ?? Math.random() * Math.PI * 2;
+    const dist = forcedDist ?? 500 + Math.random() * 145;
     const x = Math.max(70, Math.min(WORLD_SIZE - 70, this.px + Math.cos(angle) * dist));
     const y = Math.max(70, Math.min(WORLD_SIZE - 70, this.py + Math.sin(angle) * dist));
 
-    const minuteScale = 1 + (this.elapsedSec / 60) * 0.24;
+    const minute = this.elapsedSec / 60;
+    // Balanced scaling: ~2 hits to kill at 0:00, then ramps smoothly into intense mid/late-game bullet-heaven survival
+    const hpScale = 1 + minute * 0.45 + Math.pow(minute, 1.78) * 0.16;
+    const speedScale = 1 + Math.min(0.45, minute * 0.03);
+    const dmgScale = 1 + minute * 0.14;
 
-    let baseHp = 34;
-    let speed = 78;
-    let damage = 11;
+    let baseHp = 78;
+    let speed = 74;
+    let damage = 10;
     let radius = 15;
-    let xpValue = 10;
+    let xpValue = 9;
     let goldValue = 3;
 
     switch (kind) {
       case 'phi_tai_hong':
-        baseHp = 34;
-        speed = 76;
+        baseHp = 78;
+        speed = 74;
         damage = 10;
         radius = 15;
-        xpValue = 10;
+        xpValue = 9;
         goldValue = 3;
         break;
       case 'kuman_thong':
-        baseHp = 26;
-        speed = 104;
+        baseHp = 60;
+        speed = 102;
         damage = 9;
         radius = 13;
-        xpValue = 12;
+        xpValue = 11;
         goldValue = 4;
         break;
       case 'phi_pop':
-        baseHp = 48;
-        speed = 126;
+        baseHp = 112;
+        speed = 122;
         damage = 14;
         radius = 15;
-        xpValue = 16;
+        xpValue = 15;
         goldValue = 6;
         break;
       case 'krasue':
-        baseHp = 64;
-        speed = 92;
+        baseHp = 145;
+        speed = 94;
         damage = 16;
         radius = 16;
-        xpValue = 22;
+        xpValue = 20;
         goldValue = 9;
         break;
       case 'preta':
-        baseHp = 1650;
-        speed = 72;
-        damage = 26;
+        baseHp = 4800;
+        speed = 78;
+        damage = 28;
         radius = 34;
-        xpValue = 180;
-        goldValue = 95;
+        xpValue = 220;
+        goldValue = 110;
         break;
       case 'maenak':
-        baseHp = 2900;
-        speed = 94;
-        damage = 32;
+        baseHp = 11500;
+        speed = 98;
+        damage = 36;
         radius = 34;
-        xpValue = 260;
-        goldValue = 150;
+        xpValue = 340;
+        goldValue = 180;
         break;
       case 'phayayom':
-        baseHp = 5200;
-        speed = 86;
-        damage = 40;
+        baseHp = 24000;
+        speed = 92;
+        damage = 46;
         radius = 40;
-        xpValue = 500;
-        goldValue = 320;
+        xpValue = 600;
+        goldValue = 360;
         break;
     }
 
-    const hpMult = isBoss ? 1 : isElite ? 5.2 * minuteScale : minuteScale;
+    const hpMult = isBoss ? 1 : isElite ? 6.8 * hpScale : hpScale;
     const finalHp = Math.round(baseHp * hpMult);
 
     this.enemies.push({
@@ -807,8 +970,8 @@ export class GameEngine {
       radius: isElite && !isBoss ? radius * 1.28 : radius,
       hp: finalHp,
       maxHp: finalHp,
-      speed: isElite && !isBoss ? speed * 1.12 : speed,
-      damage: Math.round(damage * (isElite ? 1.4 : 1) * (1 + (this.elapsedSec / 60) * 0.06)),
+      speed: Math.round(speed * (isBoss ? 1 : speedScale) * (isElite && !isBoss ? 1.12 : 1)),
+      damage: Math.round(damage * (isElite ? 1.45 : 1) * (isBoss ? 1 : dmgScale)),
       xpValue: isElite ? xpValue * 4 : xpValue,
       goldValue: isElite ? goldValue * 5 : goldValue,
       isElite,
@@ -818,8 +981,9 @@ export class GameEngine {
       burnTimer: 0,
       poisonStacks: 0,
       attackCooldown: 0,
-      bossAttackTimer: 2.4,
+      bossAttackTimer: isBoss ? 2.1 : 2.8,
       orbitHitCooldown: 0,
+      slowTimer: 0,
     });
   }
 
@@ -982,6 +1146,241 @@ export class GameEngine {
         life: 1.5,
         isCrit,
       });
+    }
+  }
+
+  private updateActiveSkills(dt: number): void {
+    const haste = Math.max(0.55, 1 / Math.pow(this.stats.attackSpeed, 0.55));
+
+    // 1. Sacred Thunderclap (Lightning Strikes from sky)
+    const lightningRank = this.traitRanks['skill_lightning'] || 0;
+    if (lightningRank > 0) {
+      this.skillTimers['skill_lightning'] = (this.skillTimers['skill_lightning'] ?? 0) - dt;
+      if (this.skillTimers['skill_lightning'] <= 0 && this.enemies.length > 0) {
+        const cd = Math.max(1.1, (2.6 - lightningRank * 0.22) * haste);
+        this.skillTimers['skill_lightning'] = cd;
+        const candidates = this.enemies.filter(
+          (e) => e.hp > 0 && Math.hypot(e.x - this.px, e.y - this.py) < 480
+        );
+        if (candidates.length > 0) {
+          const strikes = lightningRank;
+          const aoeRadius = (56 + lightningRank * 6) * this.stats.area;
+          const dmg = this.stats.damage * (1.45 + lightningRank * 0.32) * this.stats.spiritDamage;
+          soundEngine.playLightning();
+          for (let s = 0; s < strikes; s++) {
+            const picked = candidates[Math.floor(Math.random() * candidates.length)];
+            this.lightningBolts.push({
+              x: picked.x,
+              y: picked.y,
+              radius: aoeRadius,
+              life: 0.34,
+              maxLife: 0.34,
+              seed: Math.random() * 100,
+            });
+            for (const e of this.enemies) {
+              if (e.hp > 0 && Math.hypot(e.x - picked.x, e.y - picked.y) <= aoeRadius + e.radius) {
+                this.damageEnemy(e, dmg, false, true);
+              }
+            }
+          }
+        }
+      }
+    }
+
+    // 2. Consecrated Holy Water (Slowing & burning blessed pools)
+    const waterRank = this.traitRanks['skill_holywater'] || 0;
+    if (waterRank > 0) {
+      this.skillTimers['skill_holywater'] = (this.skillTimers['skill_holywater'] ?? 0) - dt;
+      if (this.skillTimers['skill_holywater'] <= 0) {
+        this.skillTimers['skill_holywater'] = Math.max(1.8, (3.9 - waterRank * 0.3) * haste);
+        const poolCount = waterRank >= 4 ? 3 : waterRank >= 2 ? 2 : 1;
+        const poolRadius = (66 + waterRank * 7) * this.stats.area;
+        const poolDps = this.stats.damage * (0.65 + waterRank * 0.22);
+        const nearby = this.enemies.filter(
+          (e) => e.hp > 0 && Math.hypot(e.x - this.px, e.y - this.py) < 380
+        );
+        soundEngine.playSpiritChime();
+        for (let p = 0; p < poolCount; p++) {
+          let tx = this.px + (Math.random() - 0.5) * 240;
+          let ty = this.py + (Math.random() - 0.5) * 200;
+          if (nearby.length > 0) {
+            const target = nearby[Math.floor(Math.random() * nearby.length)];
+            tx = target.x + (Math.random() - 0.5) * 40;
+            ty = target.y + (Math.random() - 0.5) * 40;
+          }
+          this.groundPools.push({
+            x: tx,
+            y: ty,
+            radius: poolRadius,
+            life: 3.6 + waterRank * 0.35,
+            maxLife: 3.6 + waterRank * 0.35,
+            dps: poolDps,
+            tickTimer: 0.1,
+          });
+        }
+      }
+    }
+
+    // 3. Seeking Spirit Wisps (Homing jade projectiles that burst on hit)
+    const wispRank = this.traitRanks['skill_wisps'] || 0;
+    if (wispRank > 0) {
+      this.skillTimers['skill_wisps'] = (this.skillTimers['skill_wisps'] ?? 0) - dt;
+      if (this.skillTimers['skill_wisps'] <= 0 && this.enemies.length > 0) {
+        this.skillTimers['skill_wisps'] = Math.max(1.15, (2.7 - wispRank * 0.22) * haste);
+        const count = 1 + wispRank;
+        const dmg = this.stats.damage * (0.95 + wispRank * 0.22);
+        soundEngine.playSpiritChime();
+        for (let i = 0; i < count; i++) {
+          const ang = (i / count) * Math.PI * 2 + this.elapsedSec;
+          this.projectiles.push({
+            x: this.px + Math.cos(ang) * 18,
+            y: this.py + Math.sin(ang) * 18,
+            vx: Math.cos(ang) * 320,
+            vy: Math.sin(ang) * 320,
+            angle: ang,
+            radius: 7,
+            kind: 'wisp',
+            color: '#5eead4',
+            damage: dmg,
+            pierce: 1,
+            hitIds: new Set(),
+            isPlayer: true,
+            life: 2.8,
+            homing: true,
+            aoeRadius: 36 * this.stats.area,
+          });
+        }
+      }
+    }
+
+    // 4. Blood Moon Chakram (Boomerang piercing discs)
+    const chakramRank = this.traitRanks['skill_chakram'] || 0;
+    if (chakramRank > 0) {
+      this.skillTimers['skill_chakram'] = (this.skillTimers['skill_chakram'] ?? 0) - dt;
+      if (this.skillTimers['skill_chakram'] <= 0) {
+        this.skillTimers['skill_chakram'] = Math.max(1.4, (3.2 - chakramRank * 0.25) * haste);
+        const count = chakramRank >= 5 ? 3 : chakramRank >= 3 ? 2 : 1;
+        const dmg = this.stats.damage * (1.15 + chakramRank * 0.24);
+        const target = this.findPriorityTarget(460);
+        const baseAng = target ? Math.atan2(target.y - this.py, target.x - this.px) : this.facing;
+        soundEngine.playSlash();
+        for (let i = 0; i < count; i++) {
+          const offset = (i - (count - 1) / 2) * 0.35;
+          const ang = baseAng + offset;
+          const spd = 410;
+          this.projectiles.push({
+            x: this.px,
+            y: this.py,
+            vx: Math.cos(ang) * spd,
+            vy: Math.sin(ang) * spd,
+            angle: ang,
+            radius: 13 * Math.min(1.5, 0.9 + this.stats.area * 0.18),
+            kind: 'chakram',
+            color: '#fb7185',
+            damage: dmg,
+            pierce: 99,
+            hitIds: new Set(),
+            isPlayer: true,
+            life: 2.6,
+            boomerang: {
+              returning: false,
+              outTime: 0.68,
+              speed: spd,
+            },
+          });
+        }
+      }
+    }
+
+    // 5. Naga Fire Nova (Radial ring of piercing fireballs)
+    const nagaRank = this.traitRanks['skill_naga'] || 0;
+    if (nagaRank > 0) {
+      this.skillTimers['skill_naga'] = (this.skillTimers['skill_naga'] ?? 0) - dt;
+      if (this.skillTimers['skill_naga'] <= 0) {
+        this.skillTimers['skill_naga'] = Math.max(1.8, (4.0 - nagaRank * 0.3) * haste);
+        const count = 4 + nagaRank * 2;
+        const dmg = this.stats.damage * (1.05 + nagaRank * 0.2);
+        soundEngine.playCrossbow();
+        for (let i = 0; i < count; i++) {
+          const ang = (i / count) * Math.PI * 2 + this.elapsedSec * 0.5;
+          this.projectiles.push({
+            x: this.px,
+            y: this.py,
+            vx: Math.cos(ang) * 350,
+            vy: Math.sin(ang) * 350,
+            angle: ang,
+            radius: 8,
+            kind: 'naga_fire',
+            color: '#f97316',
+            damage: dmg,
+            pierce: 2 + Math.floor(nagaRank / 2),
+            hitIds: new Set(),
+            isPlayer: true,
+            life: 1.5,
+            applyBurn: true,
+          });
+        }
+      }
+    }
+
+    // 6. Sai Sin Shockwave (Expanding knockback spirit ring around player)
+    const saisinRank = this.traitRanks['skill_saisin'] || 0;
+    if (saisinRank > 0) {
+      this.skillTimers['skill_saisin'] = (this.skillTimers['skill_saisin'] ?? 0) - dt;
+      if (this.skillTimers['skill_saisin'] <= 0) {
+        this.skillTimers['skill_saisin'] = Math.max(2.0, (4.3 - saisinRank * 0.34) * haste);
+        const maxRadius = (145 + saisinRank * 22) * this.stats.area;
+        const dmg = this.stats.damage * (1.2 + saisinRank * 0.28) * this.stats.spiritDamage;
+        this.shockwaves.push({
+          x: this.px,
+          y: this.py,
+          maxRadius,
+          life: 0.42,
+          maxLife: 0.42,
+          color: '#fbbf24',
+        });
+        soundEngine.playShockwave();
+
+        for (const e of this.enemies) {
+          if (e.hp <= 0) continue;
+          const dx = e.x - this.px;
+          const dy = e.y - this.py;
+          const d = Math.hypot(dx, dy) || 1;
+          if (d <= maxRadius + e.radius) {
+            this.damageEnemy(e, dmg, false, true);
+            const kb = e.isBoss ? 14 : e.isElite ? 42 : 92;
+            e.x = Math.max(60, Math.min(WORLD_SIZE - 60, e.x + (dx / d) * kb));
+            e.y = Math.max(60, Math.min(WORLD_SIZE - 60, e.y + (dy / d) * kb));
+          }
+        }
+      }
+    }
+  }
+
+  private updateGroundPools(dt: number): void {
+    for (let i = this.groundPools.length - 1; i >= 0; i--) {
+      const pool = this.groundPools[i];
+      pool.life -= dt;
+      if (pool.life <= 0) {
+        this.groundPools.splice(i, 1);
+        continue;
+      }
+
+      pool.tickTimer -= dt;
+      const shouldDamage = pool.tickTimer <= 0;
+      if (shouldDamage) {
+        pool.tickTimer = 0.4;
+      }
+
+      for (const e of this.enemies) {
+        if (e.hp <= 0) continue;
+        if (Math.hypot(e.x - pool.x, e.y - pool.y) <= pool.radius + e.radius) {
+          e.slowTimer = Math.max(e.slowTimer, 0.45);
+          if (shouldDamage) {
+            this.damageEnemy(e, pool.dps * 0.4, false, false);
+          }
+        }
+      }
     }
   }
 
@@ -1167,11 +1566,12 @@ export class GameEngine {
       if (e.hitFlash > 0) e.hitFlash -= dt;
       if (e.attackCooldown > 0) e.attackCooldown -= dt;
       if (e.orbitHitCooldown > 0) e.orbitHitCooldown -= dt;
+      if (e.slowTimer > 0) e.slowTimer -= dt;
 
       // Burn & Poison DoT ticks
       if (e.burnTimer > 0) {
         e.burnTimer -= dt;
-        const burnDps = Math.max(6, this.stats.elementalBurn);
+        const burnDps = Math.max(8, this.stats.elementalBurn);
         e.hp -= burnDps * dt;
         if (e.hp <= 0) {
           this.handleEnemyKilled(e);
@@ -1180,7 +1580,7 @@ export class GameEngine {
         }
       }
       if (e.poisonStacks > 0) {
-        const poisonDps = e.poisonStacks * (5 + this.stats.elementalBurn * 0.45);
+        const poisonDps = e.poisonStacks * (6 + this.stats.elementalBurn * 0.45);
         e.hp -= poisonDps * dt;
         if (e.hp <= 0) {
           this.handleEnemyKilled(e);
@@ -1189,12 +1589,13 @@ export class GameEngine {
         }
       }
 
-      // Move toward player
+      // Move toward player (slowed by Consecrated Holy Water pools)
       const dx = this.px - e.x;
       const dy = this.py - e.y;
       const dist = Math.hypot(dx, dy) || 1;
-      e.x += (dx / dist) * e.speed * dt;
-      e.y += (dy / dist) * e.speed * dt;
+      const effSpeed = e.slowTimer > 0 ? e.speed * (e.isBoss ? 0.8 : 0.6) : e.speed;
+      e.x += (dx / dist) * effSpeed * dt;
+      e.y += (dy / dist) * effSpeed * dt;
 
       // Soft separation between nearby enemies
       for (let j = i - 1; j >= Math.max(0, i - 6); j--) {
@@ -1210,18 +1611,40 @@ export class GameEngine {
         }
       }
 
-      // Krasue & Bosses fire spectral projectiles
-      if (e.kind === 'krasue' || e.isBoss) {
+      // Krasue, mid/late Elites, & Bosses fire spectral projectiles
+      const eliteCanShoot = e.isElite && !e.isBoss && this.elapsedSec >= 240;
+      if (e.kind === 'krasue' || e.isBoss || eliteCanShoot) {
         e.bossAttackTimer -= dt;
-        if (e.bossAttackTimer <= 0 && dist < 440) {
-          if (e.kind === 'krasue') {
-            e.bossAttackTimer = 3.2;
+        if (e.bossAttackTimer <= 0 && dist < 460) {
+          if (eliteCanShoot && e.kind !== 'krasue') {
+            e.bossAttackTimer = 3.1;
+            const baseAng = Math.atan2(dy, dx);
+            for (let k = -1; k <= 1; k++) {
+              const ang = baseAng + k * 0.25;
+              this.projectiles.push({
+                x: e.x,
+                y: e.y,
+                vx: Math.cos(ang) * 195,
+                vy: Math.sin(ang) * 195,
+                angle: ang,
+                radius: 7,
+                kind: 'enemy_orb',
+                color: '#c084fc',
+                damage: e.damage,
+                pierce: 1,
+                hitIds: new Set(),
+                isPlayer: false,
+                life: 2.6,
+              });
+            }
+          } else if (e.kind === 'krasue') {
+            e.bossAttackTimer = e.isElite ? 2.4 : 3.0;
             const ang = Math.atan2(dy, dx);
             this.projectiles.push({
               x: e.x,
               y: e.y,
-              vx: Math.cos(ang) * 190,
-              vy: Math.sin(ang) * 190,
+              vx: Math.cos(ang) * 200,
+              vy: Math.sin(ang) * 200,
               angle: ang,
               radius: 7,
               kind: 'enemy_orb',
@@ -1233,15 +1656,15 @@ export class GameEngine {
               life: 2.6,
             });
           } else if (e.kind === 'preta') {
-            e.bossAttackTimer = 2.8;
-            // Radial 8-orb shockwave
-            for (let k = 0; k < 8; k++) {
-              const ang = (k * Math.PI * 2) / 8 + this.elapsedSec * 0.4;
+            e.bossAttackTimer = 2.4;
+            // Radial 10-orb flame ring
+            for (let k = 0; k < 10; k++) {
+              const ang = (k * Math.PI * 2) / 10 + this.elapsedSec * 0.45;
               this.projectiles.push({
                 x: e.x,
                 y: e.y,
-                vx: Math.cos(ang) * 175,
-                vy: Math.sin(ang) * 175,
+                vx: Math.cos(ang) * 185,
+                vy: Math.sin(ang) * 185,
                 angle: ang,
                 radius: 9,
                 kind: 'boss_flame',
@@ -1250,19 +1673,19 @@ export class GameEngine {
                 pierce: 1,
                 hitIds: new Set(),
                 isPlayer: false,
-                life: 3.0,
+                life: 3.1,
               });
             }
           } else if (e.kind === 'maenak') {
-            e.bossAttackTimer = 2.3;
+            e.bossAttackTimer = 2.0;
             const baseAng = Math.atan2(dy, dx);
-            for (let k = -2; k <= 2; k++) {
-              const ang = baseAng + k * 0.24;
+            for (let k = -3; k <= 3; k++) {
+              const ang = baseAng + k * 0.21;
               this.projectiles.push({
                 x: e.x,
                 y: e.y,
-                vx: Math.cos(ang) * 215,
-                vy: Math.sin(ang) * 215,
+                vx: Math.cos(ang) * 225,
+                vy: Math.sin(ang) * 225,
                 angle: ang,
                 radius: 8,
                 kind: 'enemy_orb',
@@ -1275,15 +1698,15 @@ export class GameEngine {
               });
             }
           } else if (e.kind === 'phayayom') {
-            e.bossAttackTimer = 2.0;
-            // 12-petal blazing ring of Phaya Yom
-            for (let k = 0; k < 12; k++) {
-              const ang = (k * Math.PI * 2) / 12 + this.elapsedSec * 0.8;
+            e.bossAttackTimer = 1.75;
+            // 14-petal blazing ring of Phaya Yom
+            for (let k = 0; k < 14; k++) {
+              const ang = (k * Math.PI * 2) / 14 + this.elapsedSec * 0.85;
               this.projectiles.push({
                 x: e.x,
                 y: e.y,
-                vx: Math.cos(ang) * 205,
-                vy: Math.sin(ang) * 205,
+                vx: Math.cos(ang) * 215,
+                vy: Math.sin(ang) * 215,
                 angle: ang,
                 radius: 9,
                 kind: 'boss_flame',
@@ -1301,7 +1724,7 @@ export class GameEngine {
 
       // Contact damage to player
       if (dist < e.radius + 14 && e.attackCooldown <= 0) {
-        e.attackCooldown = 0.7;
+        e.attackCooldown = 0.65;
         this.damagePlayer(e.damage);
       }
     }
@@ -1355,6 +1778,55 @@ export class GameEngine {
   private updateProjectiles(dt: number): void {
     for (let i = this.projectiles.length - 1; i >= 0; i--) {
       const pr = this.projectiles[i];
+
+      // Seeking Spirit Wisp homing steering
+      if (pr.homing && pr.isPlayer && this.enemies.length > 0) {
+        let nearest: Enemy | null = null;
+        let bestDist = 520;
+        for (const e of this.enemies) {
+          if (e.hp <= 0 || pr.hitIds.has(e.id)) continue;
+          const d = Math.hypot(e.x - pr.x, e.y - pr.y);
+          if (d < bestDist) {
+            bestDist = d;
+            nearest = e;
+          }
+        }
+        if (nearest) {
+          const desired = Math.atan2(nearest.y - pr.y, nearest.x - pr.x);
+          const spd = Math.hypot(pr.vx, pr.vy) || 340;
+          let diff = desired - pr.angle;
+          while (diff > Math.PI) diff -= Math.PI * 2;
+          while (diff < -Math.PI) diff += Math.PI * 2;
+          pr.angle += Math.max(-7.5 * dt, Math.min(7.5 * dt, diff));
+          pr.vx = Math.cos(pr.angle) * spd;
+          pr.vy = Math.sin(pr.angle) * spd;
+        }
+      }
+
+      // Blood Moon Chakram boomerang return behavior
+      if (pr.boomerang) {
+        if (!pr.boomerang.returning) {
+          pr.boomerang.outTime -= dt;
+          if (pr.boomerang.outTime <= 0) {
+            pr.boomerang.returning = true;
+            // Clear hit list so the return pass slices enemies again!
+            pr.hitIds.clear();
+          }
+        } else {
+          const dx = this.px - pr.x;
+          const dy = this.py - pr.y;
+          const dist = Math.hypot(dx, dy);
+          if (dist < 26) {
+            this.projectiles.splice(i, 1);
+            continue;
+          }
+          const ang = Math.atan2(dy, dx);
+          pr.vx = Math.cos(ang) * pr.boomerang.speed * 1.18;
+          pr.vy = Math.sin(ang) * pr.boomerang.speed * 1.18;
+          pr.angle = ang;
+        }
+      }
+
       pr.x += pr.vx * dt;
       pr.y += pr.vy * dt;
       pr.life -= dt;
@@ -1364,6 +1836,7 @@ export class GameEngine {
       }
 
       if (pr.isPlayer) {
+        let destroyed = false;
         for (const e of this.enemies) {
           if (pr.hitIds.has(e.id) || e.hp <= 0) continue;
           if (Math.hypot(e.x - pr.x, e.y - pr.y) < e.radius + pr.radius + 4) {
@@ -1371,14 +1844,34 @@ export class GameEngine {
             if (pr.applyPoison) {
               e.poisonStacks = Math.min(5, e.poisonStacks + 1);
             }
+            if (pr.applyBurn) {
+              e.burnTimer = Math.max(e.burnTimer, 3.2);
+            }
             this.damageEnemy(e, pr.damage, Boolean(pr.isCrit), true);
+
+            // Splash AoE detonation for Seeking Spirit Wisps
+            if (pr.aoeRadius && pr.aoeRadius > 0) {
+              for (const splashTarget of this.enemies) {
+                if (
+                  splashTarget.id !== e.id &&
+                  splashTarget.hp > 0 &&
+                  Math.hypot(splashTarget.x - pr.x, splashTarget.y - pr.y) <=
+                    pr.aoeRadius + splashTarget.radius
+                ) {
+                  this.damageEnemy(splashTarget, pr.damage * 0.65, false, false);
+                }
+              }
+            }
+
             pr.pierce -= 1;
             if (pr.pierce <= 0) {
               this.projectiles.splice(i, 1);
+              destroyed = true;
               break;
             }
           }
         }
+        if (destroyed) continue;
       } else {
         if (Math.hypot(this.px - pr.x, this.py - pr.y) < 14 + pr.radius) {
           this.damagePlayer(pr.damage);
@@ -1409,7 +1902,7 @@ export class GameEngine {
           if (this.xp >= this.xpToNext) {
             this.xp -= this.xpToNext;
             this.level += 1;
-            this.xpToNext = Math.round(30 + this.level * 22 + Math.pow(this.level, 1.38) * 6);
+            this.xpToNext = Math.round(36 + this.level * 26 + Math.pow(this.level, 1.42) * 7);
             soundEngine.playLevelUpGong();
             const cards = this.rollLevelUpCards();
             if (cards.length > 0) {
@@ -1454,6 +1947,14 @@ export class GameEngine {
     for (let i = this.rituals.length - 1; i >= 0; i--) {
       this.rituals[i].life -= dt;
       if (this.rituals[i].life <= 0) this.rituals.splice(i, 1);
+    }
+    for (let i = this.lightningBolts.length - 1; i >= 0; i--) {
+      this.lightningBolts[i].life -= dt;
+      if (this.lightningBolts[i].life <= 0) this.lightningBolts.splice(i, 1);
+    }
+    for (let i = this.shockwaves.length - 1; i >= 0; i--) {
+      this.shockwaves[i].life -= dt;
+      if (this.shockwaves[i].life <= 0) this.shockwaves.splice(i, 1);
     }
     for (let i = this.particles.length - 1; i >= 0; i--) {
       const pt = this.particles[i];
@@ -1503,6 +2004,10 @@ export class GameEngine {
     const recent =
       this.recentLoot && now - this.recentLoot.timestamp < 3600 ? this.recentLoot : null;
 
+    const activeSkills = ACTIVE_SKILL_IDS.filter((id) => (this.traitRanks[id] || 0) > 0).map(
+      (id) => ({ id, rank: this.traitRanks[id] })
+    );
+
     this.callbacks.onHudUpdate({
       hp: Math.ceil(this.hp),
       maxHp: this.stats.maxHp,
@@ -1528,6 +2033,7 @@ export class GameEngine {
         : null,
       bannerAlert: banner,
       revivalsLeft: this.revivalsLeft,
+      activeSkills,
     });
   }
 
@@ -1564,6 +2070,9 @@ export class GameEngine {
     this.ctx.save();
     this.ctx.translate(-camX, -camY);
 
+    // 1.5 Consecrated Holy Water ground pools (drawn beneath characters)
+    drawGroundPools(this.ctx, this.groundPools, this.elapsedSec);
+
     // 2. Pickups
     for (const p of this.pickups) {
       drawPickup(this.ctx, p, this.elapsedSec);
@@ -1589,7 +2098,7 @@ export class GameEngine {
       this.elapsedSec
     );
 
-    // 5. Combat FX (Rituals, Orbit Lanterns, Slashes, Projectiles, Particles, Damage Numbers)
+    // 5. Combat FX (Rituals, Shockwaves, Orbit Lanterns, Slashes, Lightning, Projectiles, Particles, Damage Numbers)
     drawCombatEffects(
       this.ctx,
       this.slashes,
@@ -1598,7 +2107,9 @@ export class GameEngine {
       this.getOrbitLanternPositions(),
       this.particles,
       this.floatingTexts,
-      this.elapsedSec
+      this.elapsedSec,
+      this.lightningBolts,
+      this.shockwaves
     );
 
     this.ctx.restore();

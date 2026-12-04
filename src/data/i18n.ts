@@ -194,14 +194,18 @@ const en: Dict = {
   pauseRetreatHint: 'Abandoning sends equipped gear and bag drops to the Altar of Retrieval.',
   levelUpTitle: 'Spirit Awakening',
   levelUpSub: 'Choose 1 blessing for this run',
+  traitSkillTag: 'Active Skill',
   traitClassTag: 'Class Trait',
   traitUniversalTag: 'Universal',
   bossAlertPreta: 'PRETA AWAKENS',
   bossAlertMaeNak: 'MAE NAK APPROACHES',
   bossAlertPhayaYom: 'PHAYA YOM DESCENDS',
   eliteAlert: 'CURSED ELITE APPEARED',
+  swarmAlert: 'SPIRIT SWARM CLOSING IN',
   legendaryDropAlert: 'LEGENDARY RELIC DROPPED',
   revivalAlert: 'GUARDIAN TAKRUT SAVED YOU',
+  fullscreenBtn: 'Fullscreen',
+  exitFullscreenBtn: 'Exit Full',
 
   // Boss Names
   'boss.preta': 'Preta · Towering Hungry Ghost',
@@ -251,6 +255,20 @@ const en: Dict = {
   'trait.uni_area.desc': '+22% Area & +14% Attack Power',
   'trait.uni_crit.title': 'Blood Moon Precision',
   'trait.uni_crit.desc': '+10% Crit Chance & +25% Crit Damage',
+
+  // Active Skills (Auto-Cast)
+  'trait.skill_lightning.title': 'Sacred Thunderclap',
+  'trait.skill_lightning.desc': 'Calls down crackling golden lightning bolts on nearby ghosts with AoE shock.',
+  'trait.skill_holywater.title': 'Consecrated Holy Water',
+  'trait.skill_holywater.desc': 'Splashes blessed pools that slow ghosts by 40% and burn them continuously.',
+  'trait.skill_wisps.title': 'Seeking Spirit Wisps',
+  'trait.skill_wisps.desc': 'Unleashes homing jade wisps that chase down enemies and detonate on impact.',
+  'trait.skill_chakram.title': 'Blood Moon Chakram',
+  'trait.skill_chakram.desc': 'Throws spinning boomerang yantra discs that slice out and return through crowds.',
+  'trait.skill_naga.title': 'Naga Fire Nova',
+  'trait.skill_naga.desc': 'Unleashes a ring of blazing Naga fireballs that pierce and ignite ghosts.',
+  'trait.skill_saisin.title': 'Sai Sin Shockwave',
+  'trait.skill_saisin.desc': 'Pulses an expanding sacred thread ring that knocks back swarms and purifies spirits.',
 
   // Item Prefixes
   'prefix.cursed': 'Cursed',
@@ -487,14 +505,18 @@ const th: Dict = {
   pauseRetreatHint: 'การยอมแพ้จะส่งอุปกรณ์ที่ใส่และของในกระเป๋าไปแท่นไถ่วิญญาณ',
   levelUpTitle: 'ปลุกพลังอาคม',
   levelUpSub: 'เลือกพร 1 อย่างสำหรับรอบนี้',
+  traitSkillTag: 'สกิลโจมตีอัตโนมัติ',
   traitClassTag: 'สกิลประจำอาชีพ',
   traitUniversalTag: 'สกิลทั่วไป',
   bossAlertPreta: 'เปรตยักษ์ปรากฏกาย',
   bossAlertMaeNak: 'แม่นาคมาเยือน',
   bossAlertPhayaYom: 'พญายมจุติแล้ว',
   eliteAlert: 'วิญญาณอาฆาตระดับอีลีทปรากฏตัว',
+  swarmAlert: 'ฝูงผีกำลังล้อมเข้ามา!',
   legendaryDropAlert: 'ดรอปไอเทมระดับตำนาน!',
   revivalAlert: 'ตะกรุดคุ้มภัยช่วยชีวิตคุณไว้!',
+  fullscreenBtn: 'เต็มจอ',
+  exitFullscreenBtn: 'ออกจากเต็มจอ',
 
   // Boss Names
   'boss.preta': 'เปรต · อสูรหิวโหยร่างสูงเสียดฟ้า',
@@ -544,6 +566,20 @@ const th: Dict = {
   'trait.uni_area.desc': '+22% ขอบเขตอาคม และ +14% พลังโจมตี',
   'trait.uni_crit.title': 'แม่นยำใต้จันทร์แดง',
   'trait.uni_crit.desc': '+10% โอกาสคริติคอล และ +25% ความแรงคริติคอล',
+
+  // Active Skills (Auto-Cast)
+  'trait.skill_lightning.title': 'อสนีบาตอาคม',
+  'trait.skill_lightning.desc': 'เรียกสายฟ้าศักดิ์สิทธิ์ฟาดลงใส่ฝูงผีเป็นระยะ พร้อมแรงระเบิดรอบจุดตก',
+  'trait.skill_holywater.title': 'น้ำมนต์ชำระบาป',
+  'trait.skill_holywater.desc': 'สาดน้ำมนต์สร้างบ่ออาคม ลดความเร็วผี 40% และแผดเผาต่อเนื่อง',
+  'trait.skill_wisps.title': 'พรายกระซิบไล่ล่า',
+  'trait.skill_wisps.desc': 'ปล่อยดวงวิญญาณหยกติดตามเป้าหมาย พุ่งชนและระเบิดใส่ศัตรู',
+  'trait.skill_chakram.title': 'กงจักรอาคม',
+  'trait.skill_chakram.desc': 'ขว้างกงจักรยันต์หมุนวนทะลุฝูงผีแล้ววนกลับมาสร้างความเสียหายซ้ำ',
+  'trait.skill_naga.title': 'เพลิงพญานาค',
+  'trait.skill_naga.desc': 'ปลดปล่อยลูกไฟพญานาครอบทิศทาง ทะลุศัตรูและเผาไหม้รุนแรง',
+  'trait.skill_saisin.title': 'วงสายสิญจน์ระเบิด',
+  'trait.skill_saisin.desc': 'แผ่คลื่นสายสิญจน์สีทองรอบตัว ผลักฝูงผีกระเด็นพร้อมชำระล้างวิญญาณ',
 
   // Item Prefixes
   'prefix.cursed': 'ต้องสาป',

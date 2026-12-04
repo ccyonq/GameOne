@@ -1,10 +1,12 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Cloud,
   Coins,
   Download,
   Flame,
   LogOut,
+  Maximize,
+  Minimize,
   Play,
   ShieldAlert,
   UserCheck,
@@ -17,6 +19,7 @@ import { getClassLabel, t } from '../data/i18n';
 import { computeHeroStats } from '../data/loot';
 import { useOnlineStatus, usePWAInstall } from '../hooks/usePWA';
 import { soundEngine } from '../services/audio';
+import { isFullscreenActive, toggleImmersiveFullscreen } from '../services/fullscreen';
 import {
   EquipmentSlot,
   HubTab,
@@ -84,8 +87,15 @@ export const Hub: React.FC<HubProps> = ({
   );
 
   const [muted, setMuted] = useState(soundEngine.isMuted());
+  const [fullscreen, setFullscreen] = useState(isFullscreenActive());
   const [showIOSInstall, setShowIOSInstall] = useState(false);
   const [imgFailed, setImgFailed] = useState(false);
+
+  useEffect(() => {
+    const onFsChange = () => setFullscreen(isFullscreenActive());
+    document.addEventListener('fullscreenchange', onFsChange);
+    return () => document.removeEventListener('fullscreenchange', onFsChange);
+  }, []);
 
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
   const isOnline = useOnlineStatus();
@@ -117,8 +127,8 @@ export const Hub: React.FC<HubProps> = ({
         <div className="absolute inset-0 bg-gradient-to-t from-[#0b0714] via-[#0b0714]/85 to-[#0b0714]/80" />
       </div>
 
-      {/* Compact Single-Row Top Navigation Bar */}
-      <header className="relative z-10 flex h-11 shrink-0 items-center justify-between gap-3 border-b border-white/10 bg-[#0d0818]/95 px-3 backdrop-blur-md">
+      {/* Compact Single-Row Top Navigation Bar (safe-area padded for camera cutouts) */}
+      <header className="safe-header-px relative z-10 flex h-11 shrink-0 items-center justify-between gap-3 border-b border-white/10 bg-[#0d0818]/95 backdrop-blur-md">
         {/* Zone 1: Brand Wordmark */}
         <div className="font-display shrink-0 whitespace-nowrap text-sm font-bold tracking-wide text-amber-200 sm:text-base">
           {t(lang, 'appTitle')}
@@ -178,6 +188,22 @@ export const Hub: React.FC<HubProps> = ({
             className="flex h-7 w-7 shrink-0 items-center justify-center rounded border border-white/20 bg-white/10 text-white hover:bg-white/15"
           >
             {muted ? <VolumeX className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              soundEngine.playClick();
+              void toggleImmersiveFullscreen().then(setFullscreen);
+            }}
+            aria-label={fullscreen ? t(lang, 'exitFullscreenBtn') : t(lang, 'fullscreenBtn')}
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded border border-white/20 bg-white/10 text-white hover:bg-white/15"
+          >
+            {fullscreen ? (
+              <Minimize className="h-3.5 w-3.5" />
+            ) : (
+              <Maximize className="h-3.5 w-3.5" />
+            )}
           </button>
 
           {!isInstalled && (isInstallable || isIOS) && (

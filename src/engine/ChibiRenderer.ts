@@ -35,7 +35,7 @@ export interface RenderProjectile {
   vy: number;
   angle: number;
   radius: number;
-  kind: 'bolt' | 'enemy_orb' | 'boss_flame';
+  kind: 'bolt' | 'enemy_orb' | 'boss_flame' | 'wisp' | 'chakram' | 'naga_fire';
   color: string;
 }
 
@@ -56,6 +56,32 @@ export interface RenderRitualCircle {
   radius: number;
   life: number;
   maxLife: number;
+}
+
+export interface RenderLightningBolt {
+  x: number;
+  y: number;
+  radius: number;
+  life: number;
+  maxLife: number;
+  seed: number;
+}
+
+export interface RenderGroundPool {
+  x: number;
+  y: number;
+  radius: number;
+  life: number;
+  maxLife: number;
+}
+
+export interface RenderShockwave {
+  x: number;
+  y: number;
+  maxRadius: number;
+  life: number;
+  maxLife: number;
+  color: string;
 }
 
 export interface RenderParticle {
@@ -987,6 +1013,45 @@ export function drawPickup(
   ctx.restore();
 }
 
+export function drawGroundPools(
+  ctx: CanvasRenderingContext2D,
+  pools: RenderGroundPool[],
+  time: number
+): void {
+  for (const pool of pools) {
+    const fade = Math.min(1, pool.life * 1.4, (pool.maxLife - pool.life) * 4 + 0.25);
+    ctx.save();
+    ctx.translate(pool.x, pool.y);
+    ctx.globalAlpha = 0.65 * fade;
+
+    const grad = ctx.createRadialGradient(0, 0, pool.radius * 0.12, 0, 0, pool.radius);
+    grad.addColorStop(0, 'rgba(56, 189, 248, 0.42)');
+    grad.addColorStop(0.65, 'rgba(45, 212, 191, 0.28)');
+    grad.addColorStop(1, 'rgba(14, 165, 233, 0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(0, 0, pool.radius, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Animated blessed water ripples
+    const ripple = (time * 1.2 + pool.x * 0.01) % 1;
+    ctx.strokeStyle = 'rgba(186, 230, 253, 0.7)';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(0, 0, pool.radius * (0.35 + ripple * 0.58), 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(253, 224, 71, 0.55)';
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([6, 6]);
+    ctx.beginPath();
+    ctx.arc(0, 0, pool.radius * 0.94, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
+  }
+}
+
 export function drawCombatEffects(
   ctx: CanvasRenderingContext2D,
   slashes: RenderSlash[],
@@ -995,7 +1060,9 @@ export function drawCombatEffects(
   orbitLanterns: { x: number; y: number }[],
   particles: RenderParticle[],
   floatingTexts: RenderFloatingText[],
-  time: number
+  time: number,
+  lightningBolts: RenderLightningBolt[] = [],
+  shockwaves: RenderShockwave[] = []
 ): void {
   // Ritual AoE Circles (Medium class)
   for (const rc of rituals) {
@@ -1018,6 +1085,30 @@ export function drawCombatEffects(
     ctx.setLineDash([8, 6]);
     ctx.beginPath();
     ctx.arc(0, 0, rc.radius * 0.92, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
+  }
+
+  // Sai Sin Expanding Shockwaves
+  for (const sw of shockwaves) {
+    const progress = 1 - sw.life / sw.maxLife;
+    const currR = 18 + (sw.maxRadius - 18) * progress;
+    const alpha = Math.max(0, 1 - progress);
+    ctx.save();
+    ctx.translate(sw.x, sw.y);
+    ctx.globalAlpha = alpha * 0.9;
+    ctx.strokeStyle = sw.color;
+    ctx.lineWidth = 6 * (1 - progress * 0.55);
+    ctx.beginPath();
+    ctx.arc(0, 0, currR, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([10, 8]);
+    ctx.beginPath();
+    ctx.arc(0, 0, currR * 0.92, 0, Math.PI * 2);
     ctx.stroke();
     ctx.setLineDash([]);
     ctx.restore();
@@ -1071,12 +1162,55 @@ export function drawCombatEffects(
     ctx.restore();
   }
 
+  // Sacred Thunderclap Lightning Bolts
+  for (const lb of lightningBolts) {
+    const t = lb.life / lb.maxLife;
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, t * 1.6);
+
+    // Impact ring on ground
+    const grad = ctx.createRadialGradient(lb.x, lb.y, 4, lb.x, lb.y, lb.radius);
+    grad.addColorStop(0, 'rgba(254, 240, 138, 0.75)');
+    grad.addColorStop(0.55, 'rgba(45, 212, 191, 0.35)');
+    grad.addColorStop(1, 'rgba(45, 212, 191, 0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(lb.x, lb.y, lb.radius, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Jagged golden bolt descending from sky
+    const segments = 6;
+    const topY = lb.y - 230;
+    const pts: { x: number; y: number }[] = [{ x: lb.x, y: topY }];
+    for (let s = 1; s < segments; s++) {
+      const frac = s / segments;
+      const jitter = Math.sin(lb.seed * 13.7 + s * 4.9) * 18;
+      pts.push({ x: lb.x + jitter, y: topY + frac * 230 });
+    }
+    pts.push({ x: lb.x, y: lb.y });
+
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = '#fde047';
+    ctx.lineWidth = 6 * t + 2;
+    ctx.beginPath();
+    pts.forEach((p, idx) => (idx === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+    ctx.stroke();
+
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 2.5 * t + 1;
+    ctx.beginPath();
+    pts.forEach((p, idx) => (idx === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+    ctx.stroke();
+    ctx.restore();
+  }
+
   // Projectiles
   for (const pr of projectiles) {
     ctx.save();
     ctx.translate(pr.x, pr.y);
-    ctx.rotate(pr.angle);
     if (pr.kind === 'bolt') {
+      ctx.rotate(pr.angle);
       ctx.strokeStyle = '#a7f3d0';
       ctx.lineWidth = 3;
       ctx.beginPath();
@@ -1090,7 +1224,65 @@ export function drawCombatEffects(
       ctx.lineTo(5, 4);
       ctx.closePath();
       ctx.fill();
+    } else if (pr.kind === 'chakram') {
+      ctx.rotate(time * 16);
+      const glow = ctx.createRadialGradient(0, 0, 2, 0, 0, pr.radius * 1.9);
+      glow.addColorStop(0, 'rgba(251, 191, 36, 0.75)');
+      glow.addColorStop(0.6, 'rgba(244, 63, 94, 0.35)');
+      glow.addColorStop(1, 'rgba(244, 63, 94, 0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(0, 0, pr.radius * 1.9, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = '#fbbf24';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(0, 0, pr.radius, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.fillStyle = '#fb7185';
+      for (let b = 0; b < 4; b++) {
+        const a = (b * Math.PI) / 2;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * (pr.radius - 2), Math.sin(a) * (pr.radius - 2));
+        ctx.lineTo(Math.cos(a + 0.35) * (pr.radius + 6), Math.sin(a + 0.35) * (pr.radius + 6));
+        ctx.lineTo(Math.cos(a + 0.65) * (pr.radius - 2), Math.sin(a + 0.65) * (pr.radius - 2));
+        ctx.closePath();
+        ctx.fill();
+      }
+    } else if (pr.kind === 'wisp') {
+      ctx.rotate(pr.angle);
+      const grad = ctx.createRadialGradient(0, 0, 1, 0, 0, pr.radius * 2.2);
+      grad.addColorStop(0, '#ffffff');
+      grad.addColorStop(0.4, '#5eead4');
+      grad.addColorStop(1, 'rgba(45, 212, 191, 0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(0, 0, pr.radius * 2.2, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Ghostly tail
+      ctx.fillStyle = 'rgba(94, 234, 212, 0.65)';
+      ctx.beginPath();
+      ctx.moveTo(0, -pr.radius * 0.7);
+      ctx.lineTo(-pr.radius * 2.3, 0);
+      ctx.lineTo(0, pr.radius * 0.7);
+      ctx.closePath();
+      ctx.fill();
+    } else if (pr.kind === 'naga_fire') {
+      ctx.rotate(pr.angle);
+      const grad = ctx.createRadialGradient(0, 0, 1, 0, 0, pr.radius * 2.3);
+      grad.addColorStop(0, '#fef08a');
+      grad.addColorStop(0.45, '#f97316');
+      grad.addColorStop(0.75, '#dc2626');
+      grad.addColorStop(1, 'rgba(220, 38, 38, 0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(0, 0, pr.radius * 2.3, 0, Math.PI * 2);
+      ctx.fill();
     } else {
+      ctx.rotate(pr.angle);
       const grad = ctx.createRadialGradient(0, 0, 1, 0, 0, pr.radius * 2);
       grad.addColorStop(0, '#ffffff');
       grad.addColorStop(0.45, pr.color);

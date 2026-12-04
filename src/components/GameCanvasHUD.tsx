@@ -3,6 +3,12 @@ import {
   Backpack,
   Coins,
   Crown,
+  Disc,
+  Droplets,
+  Flame,
+  Maximize,
+  Minimize,
+  Orbit,
   Pause,
   Play,
   Skull,
@@ -10,6 +16,7 @@ import {
   Volume2,
   VolumeX,
   Wind,
+  Zap,
 } from 'lucide-react';
 import {
   formatItemName,
@@ -21,6 +28,11 @@ import { RARITY_COLORS } from '../data/loot';
 import { GameEngine } from '../engine/GameEngine';
 import { soundEngine } from '../services/audio';
 import {
+  isFullscreenActive,
+  requestImmersiveFullscreen,
+  toggleImmersiveFullscreen,
+} from '../services/fullscreen';
+import {
   ComputedHeroStats,
   EquippedGear,
   Language,
@@ -28,6 +40,25 @@ import {
   RunResult,
   TraitCard,
 } from '../types/game';
+
+function renderSkillIcon(skillId: string, className = 'h-3.5 w-3.5') {
+  switch (skillId) {
+    case 'skill_lightning':
+      return <Zap className={`${className} text-amber-300`} />;
+    case 'skill_holywater':
+      return <Droplets className={`${className} text-sky-300`} />;
+    case 'skill_wisps':
+      return <Sparkles className={`${className} text-teal-300`} />;
+    case 'skill_chakram':
+      return <Disc className={`${className} text-rose-300`} />;
+    case 'skill_naga':
+      return <Flame className={`${className} text-orange-400`} />;
+    case 'skill_saisin':
+      return <Orbit className={`${className} text-yellow-300`} />;
+    default:
+      return <Sparkles className={`${className} text-purple-300`} />;
+  }
+}
 
 interface GameCanvasHUDProps {
   lang: Language;
@@ -70,12 +101,20 @@ export const GameCanvasHUD: React.FC<GameCanvasHUDProps> = ({
     bossActive: null,
     bannerAlert: null,
     revivalsLeft: heroStats.revivals,
+    activeSkills: [],
   });
 
   const [levelChoices, setLevelChoices] = useState<TraitCard[] | null>(null);
   const [isPaused, setIsPaused] = useState(false);
   const [runResult, setRunResult] = useState<RunResult | null>(null);
   const [muted, setMuted] = useState(soundEngine.isMuted());
+  const [fullscreen, setFullscreen] = useState(isFullscreenActive());
+
+  useEffect(() => {
+    const onFsChange = () => setFullscreen(isFullscreenActive());
+    document.addEventListener('fullscreenchange', onFsChange);
+    return () => document.removeEventListener('fullscreenchange', onFsChange);
+  }, []);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -137,8 +176,15 @@ export const GameCanvasHUD: React.FC<GameCanvasHUDProps> = ({
   const dashOffset = dashCircumference * (1 - hud.dashCooldownRatio);
 
   return (
-    <div className="relative h-full w-full overflow-hidden bg-[#0b0714] select-none">
-      {/* 60 FPS HTML5 Canvas */}
+    <div
+      className="relative h-full w-full overflow-hidden bg-[#0b0714] select-none"
+      onPointerDown={() => {
+        if (!fullscreen && window.matchMedia('(pointer: coarse)').matches) {
+          void requestImmersiveFullscreen().then(setFullscreen);
+        }
+      }}
+    >
+      {/* 60 FPS HTML5 Canvas — fills 100% edge-to-edge including behind camera cutout */}
       <canvas ref={canvasRef} className="block h-full w-full touch-none" />
 
       {/* Full-Width Slim XP Bar Pinned to Top Edge */}
@@ -149,27 +195,45 @@ export const GameCanvasHUD: React.FC<GameCanvasHUDProps> = ({
         />
       </div>
 
-      {/* Slim, High-Contrast Top HUD Strip */}
-      <div className="pointer-events-none fixed inset-x-0 top-2 z-20 flex flex-col gap-1 px-2.5 sm:px-3">
-        <div className="flex items-center justify-between gap-2">
-          {/* Left: Compact HP Bar + Level */}
-          <div className="flex items-center gap-2 rounded-md bg-black/60 px-2 py-1 backdrop-blur-sm">
-            <span className="font-mono-num text-xs font-bold text-teal-300">
-              {t(lang, 'hudLevel')}.{hud.level}
-            </span>
-            <div className="relative h-3.5 w-28 overflow-hidden rounded bg-slate-900/90 ring-1 ring-white/15 sm:w-40">
-              <div
-                className="h-full bg-rose-600 transition-all duration-100"
-                style={{ width: `${hpPct}%` }}
-              />
-              <span className="font-mono-num absolute inset-0 flex items-center justify-center text-[11px] font-bold text-white drop-shadow">
-                {hud.hp}/{hud.maxHp}
+      {/* Slim, High-Contrast Top HUD Strip (safe-area inset for camera cutouts) */}
+      <div className="safe-inset-x safe-inset-top pointer-events-none fixed inset-x-0 z-20 flex flex-col gap-1">
+        <div className="flex items-start justify-between gap-2">
+          {/* Left: Compact HP Bar + Level + Unlocked Active Skills */}
+          <div className="flex flex-col gap-1">
+            <div className="flex items-center gap-2 rounded-md bg-black/60 px-2 py-1 backdrop-blur-sm">
+              <span className="font-mono-num text-xs font-bold text-teal-300">
+                {t(lang, 'hudLevel')}.{hud.level}
               </span>
+              <div className="relative h-3.5 w-28 overflow-hidden rounded bg-slate-900/90 ring-1 ring-white/15 sm:w-40">
+                <div
+                  className="h-full bg-rose-600 transition-all duration-100"
+                  style={{ width: `${hpPct}%` }}
+                />
+                <span className="font-mono-num absolute inset-0 flex items-center justify-center text-[11px] font-bold text-white drop-shadow">
+                  {hud.hp}/{hud.maxHp}
+                </span>
+              </div>
+              {hud.revivalsLeft > 0 && (
+                <span className="font-mono-num text-[11px] font-semibold text-amber-300">
+                  +{hud.revivalsLeft}
+                </span>
+              )}
             </div>
-            {hud.revivalsLeft > 0 && (
-              <span className="font-mono-num text-[11px] font-semibold text-amber-300">
-                +{hud.revivalsLeft}
-              </span>
+
+            {hud.activeSkills.length > 0 && (
+              <div className="flex items-center gap-1">
+                {hud.activeSkills.map((sk) => (
+                  <div
+                    key={sk.id}
+                    className="flex items-center gap-1 rounded bg-black/65 px-1.5 py-0.5 ring-1 ring-purple-400/40 backdrop-blur-sm"
+                  >
+                    {renderSkillIcon(sk.id, 'h-3 w-3')}
+                    <span className="font-mono-num text-[10px] font-bold text-slate-100">
+                      {sk.rank}
+                    </span>
+                  </div>
+                ))}
+              </div>
             )}
           </div>
 
@@ -281,7 +345,7 @@ export const GameCanvasHUD: React.FC<GameCanvasHUDProps> = ({
         </div>
       )}
 
-      {/* Compact Bottom-Right Dash Button with Cooldown Ring */}
+      {/* Compact Bottom-Right Dash Button with Cooldown Ring (safe-area inset) */}
       <button
         type="button"
         onPointerDown={(e) => {
@@ -289,7 +353,7 @@ export const GameCanvasHUD: React.FC<GameCanvasHUDProps> = ({
           handleDash();
         }}
         disabled={hud.dashCooldownRatio > 0}
-        className="fixed right-3.5 bottom-3.5 z-20 flex h-13 w-13 touch-manipulation items-center justify-center rounded-full bg-black/60 text-teal-200 shadow-lg backdrop-blur-sm active:scale-95 sm:h-14 sm:w-14"
+        className="safe-dash-pos fixed z-20 flex h-13 w-13 touch-manipulation items-center justify-center rounded-full bg-black/60 text-teal-200 shadow-lg backdrop-blur-sm active:scale-95 sm:h-14 sm:w-14"
         aria-label={t(lang, 'hudDash')}
       >
         <svg className="absolute inset-0 h-full w-full -rotate-90" viewBox="0 0 60 60">
@@ -331,44 +395,61 @@ export const GameCanvasHUD: React.FC<GameCanvasHUDProps> = ({
             </div>
 
             <div className="mt-3 grid grid-cols-3 gap-2.5">
-              {levelChoices.map((card) => (
-                <button
-                  key={card.id}
-                  type="button"
-                  onClick={() => handleSelectTrait(card)}
-                  className={`flex flex-col justify-between rounded-lg border p-3 text-left transition hover:-translate-y-0.5 ${
-                    card.category === 'class'
-                      ? 'border-amber-400/60 bg-amber-950/35 hover:border-amber-300'
-                      : 'border-teal-400/40 bg-white/[0.04] hover:border-teal-300'
-                  }`}
-                >
-                  <div>
-                    <div className="flex items-center justify-between text-xs">
-                      <span
-                        className={
-                          card.category === 'class' ? 'font-semibold text-amber-300' : 'text-teal-300'
-                        }
-                      >
-                        {card.category === 'class'
-                          ? t(lang, 'traitClassTag')
-                          : t(lang, 'traitUniversalTag')}
-                      </span>
-                      <span className="font-mono-num text-slate-300">
-                        {card.currentRank + 1}/{card.maxRank}
-                      </span>
+              {levelChoices.map((card) => {
+                const isSkill = card.category === 'skill';
+                const isClass = card.category === 'class';
+                return (
+                  <button
+                    key={card.id}
+                    type="button"
+                    onClick={() => handleSelectTrait(card)}
+                    className={`flex flex-col justify-between rounded-lg border p-3 text-left transition hover:-translate-y-0.5 ${
+                      isSkill
+                        ? 'border-purple-400/70 bg-purple-950/45 hover:border-purple-300'
+                        : isClass
+                        ? 'border-amber-400/60 bg-amber-950/35 hover:border-amber-300'
+                        : 'border-teal-400/40 bg-white/[0.04] hover:border-teal-300'
+                    }`}
+                  >
+                    <div>
+                      <div className="flex items-center justify-between text-xs">
+                        <span
+                          className={`flex items-center gap-1 font-semibold ${
+                            isSkill
+                              ? 'text-purple-200'
+                              : isClass
+                              ? 'text-amber-300'
+                              : 'text-teal-300'
+                          }`}
+                        >
+                          {isSkill && renderSkillIcon(card.id, 'h-3.5 w-3.5')}
+                          {isSkill
+                            ? t(lang, 'traitSkillTag')
+                            : isClass
+                            ? t(lang, 'traitClassTag')
+                            : t(lang, 'traitUniversalTag')}
+                        </span>
+                        <span className="font-mono-num text-slate-300">
+                          {card.currentRank + 1}/{card.maxRank}
+                        </span>
+                      </div>
+                      <h3 className="mt-1.5 text-sm font-bold text-white">
+                        {t(lang, card.titleKey)}
+                      </h3>
+                      <p className="mt-1 text-xs leading-relaxed text-slate-200">
+                        {t(lang, card.descKey)}
+                      </p>
                     </div>
-                    <h3 className="mt-1.5 text-sm font-bold text-white">
-                      {t(lang, card.titleKey)}
-                    </h3>
-                    <p className="mt-1 text-xs leading-relaxed text-slate-200">
-                      {t(lang, card.descKey)}
-                    </p>
-                  </div>
-                  <div className="font-mono-num mt-2.5 border-t border-white/15 pt-1.5 text-xs font-semibold text-amber-200">
-                    {card.statTag}
-                  </div>
-                </button>
-              ))}
+                    <div
+                      className={`font-mono-num mt-2.5 border-t border-white/15 pt-1.5 text-xs font-semibold ${
+                        isSkill ? 'text-purple-200' : 'text-amber-200'
+                      }`}
+                    >
+                      {card.statTag}
+                    </div>
+                  </button>
+                );
+              })}
             </div>
           </div>
         </div>
@@ -382,7 +463,7 @@ export const GameCanvasHUD: React.FC<GameCanvasHUDProps> = ({
               {t(lang, 'pauseTitle')}
             </h2>
 
-            <div className="mt-3 flex justify-center gap-2">
+            <div className="mt-3 flex flex-wrap justify-center gap-2">
               <button
                 type="button"
                 onClick={onToggleLang}
@@ -397,6 +478,20 @@ export const GameCanvasHUD: React.FC<GameCanvasHUDProps> = ({
               >
                 {muted ? <VolumeX className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />}
                 <span>{muted ? t(lang, 'soundOff') : t(lang, 'soundOn')}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  void toggleImmersiveFullscreen().then(setFullscreen);
+                }}
+                className="flex items-center gap-1.5 rounded-lg border border-white/20 bg-white/10 px-3 py-1.5 text-xs font-semibold text-white hover:bg-white/15"
+              >
+                {fullscreen ? (
+                  <Minimize className="h-3.5 w-3.5" />
+                ) : (
+                  <Maximize className="h-3.5 w-3.5" />
+                )}
+                <span>{fullscreen ? t(lang, 'exitFullscreenBtn') : t(lang, 'fullscreenBtn')}</span>
               </button>
             </div>
 
