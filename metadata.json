@@ -1,0 +1,6 @@
+{
+  "name": "Krasue's Torment (ห้วงอเวจีจิบิ)",
+  "description": "A dark Thai folklore chibi bullet-heaven survival action RPG with weapon-driven classes, high-stakes Altar of Retrieval loot mechanics, bilingual TH/EN localization, PWA offline support, and Firebase cloud saves.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

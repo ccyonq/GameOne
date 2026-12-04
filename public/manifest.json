@@ -1,0 +1,33 @@
+{
+  "id": "./",
+  "name": "Krasue's Torment (ห้วงอเวจีจิบิ)",
+  "short_name": "Krasue",
+  "description": "Dark Thai folklore chibi bullet-heaven survival action RPG with weapon-driven classes and Altar of Retrieval loot mechanics.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "landscape",
+  "theme_color": "#0b0714",
+  "background_color": "#0b0714",
+  "categories": ["games", "action", "rpg"],
+  "icons": [
+    {
+      "src": "./pwa-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./pwa-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./pwa-maskable-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

@@ -1,0 +1,147 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net: default-deny all unspecified paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Hardened Global Primitives ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedOrAnonymous() {
+      return isSignedIn() && (
+        request.auth.token.firebase.sign_in_provider == 'anonymous' ||
+        request.auth.token.email_verified == true
+      );
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // --- Entity Validation Blueprints ---
+    function isValidSlotValue(val) {
+      return val == null || (
+        val is map &&
+        val.keys().size() <= 14 &&
+        val.keys().hasAll(['id', 'nameKey', 'slot', 'rarity', 'power', 'affixes']) &&
+        val.id is string && val.id.size() >= 1 && val.id.size() <= 64 &&
+        val.nameKey is string && val.nameKey.size() >= 1 && val.nameKey.size() <= 64 &&
+        val.slot is string && val.slot.size() >= 1 && val.slot.size() <= 24 &&
+        val.rarity is string && val.rarity in ['common', 'uncommon', 'rare', 'epic', 'legendary'] &&
+        val.power is number && val.power >= 0 && val.power <= 100000 &&
+        val.affixes is list && val.affixes.size() <= 10
+      );
+    }
+
+    function isValidEquipped(eq) {
+      return eq is map &&
+        eq.keys().hasAll(['weapon', 'headgear', 'amulet', 'armor', 'gloves', 'boots', 'ring1', 'ring2']) &&
+        eq.keys().hasOnly(['weapon', 'headgear', 'amulet', 'armor', 'gloves', 'boots', 'ring1', 'ring2']) &&
+        isValidSlotValue(eq.weapon) &&
+        isValidSlotValue(eq.headgear) &&
+        isValidSlotValue(eq.amulet) &&
+        isValidSlotValue(eq.armor) &&
+        isValidSlotValue(eq.gloves) &&
+        isValidSlotValue(eq.boots) &&
+        isValidSlotValue(eq.ring1) &&
+        isValidSlotValue(eq.ring2);
+    }
+
+    function isValidShrine(sh) {
+      return sh is map &&
+        sh.keys().hasAll(['maxHp', 'baseDamage', 'goldFind', 'luck', 'moveSpeed', 'armorRevival']) &&
+        sh.keys().hasOnly(['maxHp', 'baseDamage', 'goldFind', 'luck', 'moveSpeed', 'armorRevival']) &&
+        sh.maxHp is int && sh.maxHp >= 0 && sh.maxHp <= 50 &&
+        sh.baseDamage is int && sh.baseDamage >= 0 && sh.baseDamage <= 50 &&
+        sh.goldFind is int && sh.goldFind >= 0 && sh.goldFind <= 50 &&
+        sh.luck is int && sh.luck >= 0 && sh.luck <= 50 &&
+        sh.moveSpeed is int && sh.moveSpeed >= 0 && sh.moveSpeed <= 50 &&
+        sh.armorRevival is int && sh.armorRevival >= 0 && sh.armorRevival <= 50;
+    }
+
+    function isValidStats(st) {
+      return st is map &&
+        st.keys().hasAll(['totalRuns', 'victories', 'totalKills', 'totalGoldEarned', 'bestSurvivalSec', 'bossesSlain']) &&
+        st.keys().hasOnly(['totalRuns', 'victories', 'totalKills', 'totalGoldEarned', 'bestSurvivalSec', 'bossesSlain']) &&
+        st.totalRuns is number && st.totalRuns >= 0 && st.totalRuns <= 1000000 &&
+        st.victories is number && st.victories >= 0 && st.victories <= 1000000 &&
+        st.totalKills is number && st.totalKills >= 0 && st.totalKills <= 1000000000 &&
+        st.totalGoldEarned is number && st.totalGoldEarned >= 0 && st.totalGoldEarned <= 1000000000 &&
+        st.bestSurvivalSec is number && st.bestSurvivalSec >= 0 && st.bestSurvivalSec <= 100000 &&
+        st.bossesSlain is number && st.bossesSlain >= 0 && st.bossesSlain <= 1000000;
+    }
+
+    function isValidPlayerSave(data) {
+      return data.keys().hasAll([
+          'uid', 'spiritGold', 'equipped', 'stash', 'altar',
+          'shrine', 'language', 'stats', 'schemaVersion', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid', 'spiritGold', 'equipped', 'stash', 'altar',
+          'shrine', 'language', 'stats', 'schemaVersion', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.uid) &&
+        data.uid == request.auth.uid &&
+        data.spiritGold is int && data.spiritGold >= 0 && data.spiritGold <= 999999999 &&
+        isValidEquipped(data.equipped) &&
+        data.stash is list && data.stash.size() <= 120 &&
+        (data.stash.size() == 0 || data.stash[0] is map) &&
+        data.altar is list && data.altar.size() <= 24 &&
+        (data.altar.size() == 0 || data.altar[0] is map) &&
+        isValidShrine(data.shrine) &&
+        data.language is string && data.language.size() >= 2 && data.language.size() <= 5 &&
+        data.language in ['en', 'th'] &&
+        isValidStats(data.stats) &&
+        data.schemaVersion is int && data.schemaVersion == 1 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // --- Collection: /users/{userId} ---
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && isOwner(userId);
+      allow list: if false;
+
+      allow create: if isVerifiedOrAnonymous() &&
+        isValidId(userId) &&
+        isOwner(userId) &&
+        isValidPlayerSave(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedOrAnonymous() &&
+        isValidId(userId) &&
+        isOwner(userId) &&
+        isValidPlayerSave(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().schemaVersion == existing().schemaVersion &&
+        incoming().updatedAt == request.time && (
+          // Action 1: Sync gameplay / camp progression save
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'spiritGold', 'equipped', 'stash', 'altar', 'shrine', 'language', 'stats', 'updatedAt'
+          ]) ||
+          // Action 2: Language preference toggle only
+          incoming().diff(existing()).affectedKeys().hasOnly(['language', 'updatedAt'])
+        );
+
+      allow delete: if isVerifiedOrAnonymous() && isValidId(userId) && isOwner(userId);
+    }
+  }
+}
