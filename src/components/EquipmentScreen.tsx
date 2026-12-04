@@ -77,57 +77,59 @@ export const EquipmentScreen: React.FC<EquipmentScreenProps> = ({
         key={slot}
         type="button"
         onClick={() => setSelectedSource({ kind: 'equipped', slot })}
-        className={`flex min-h-[54px] w-full flex-col justify-center rounded-lg border px-2.5 py-1.5 text-left transition ${
+        className={`flex min-h-[46px] w-full flex-col justify-center rounded-lg border px-2 py-1 text-left transition ${
           item && style
-            ? `${style.border} ${style.bg} ${style.glow}`
-            : 'border-white/10 bg-[#120b20]/80 hover:border-white/25'
-        } ${isSelected ? 'ring-2 ring-amber-400/80' : ''}`}
+            ? `${style.border} ${style.bg}`
+            : 'border-white/15 bg-[#0d0818] hover:border-white/30'
+        } ${isSelected ? 'ring-2 ring-amber-400' : ''}`}
       >
-        <div className="flex items-center justify-between gap-1 text-[10px] text-slate-400">
+        <div className="flex items-center justify-between gap-1 text-[11px] text-slate-300">
           <span className="truncate">{getSlotLabel(lang, slot)}</span>
-          {item && <span className="font-mono-num text-slate-300">{item.power}</span>}
+          {item && <span className="font-mono-num font-semibold text-white">{item.power}</span>}
         </div>
         {item && style ? (
-          <div className={`truncate text-xs font-semibold ${style.text}`}>
+          <div className={`truncate text-xs font-bold ${style.text}`}>
             {formatItemName(lang, item.nameKey, item.prefixKey)}
           </div>
         ) : (
-          <div className="text-[11px] text-slate-600">{t(lang, 'riskEmptySlot')}</div>
+          <div className="text-xs text-slate-500">{t(lang, 'riskEmptySlot')}</div>
         )}
       </button>
     );
   };
 
   return (
-    <div className="grid h-full grid-cols-12 gap-3 overflow-hidden p-3">
+    <div className="grid h-full grid-cols-12 gap-2.5 overflow-hidden p-2.5">
       {/* Left: 8-Slot Chibi Paper-Doll & Hero Stat Strip */}
-      <div className="col-span-5 flex flex-col justify-between overflow-hidden rounded-xl border border-white/10 bg-[#150e24]/90 p-3">
-        <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-2">
-          <div>
-            <h2 className="text-sm font-bold text-slate-100">{t(lang, 'equippedHeader')}</h2>
-            <p className="text-[11px] text-slate-400">
-              {getClassLabel(lang, stats.weaponClass)} · {t(lang, 'powerLabel')}{' '}
+      <div className="col-span-5 flex flex-col justify-between overflow-hidden rounded-xl border border-white/15 bg-[#120b1f]/95 p-2.5">
+        <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-1.5">
+          <div className="min-w-0">
+            <h2 className="truncate text-xs font-bold text-white sm:text-sm">
+              {t(lang, 'equippedHeader')}
+            </h2>
+            <p className="truncate text-xs text-slate-300">
+              {getClassLabel(lang, stats.weaponClass)} ·{' '}
               <span className="font-mono-num font-semibold text-amber-300">
-                {stats.powerScore}
+                {t(lang, 'powerLabel')} {stats.powerScore}
               </span>
             </p>
           </div>
           {!equipped.weapon && (
-            <span className="text-[11px] font-semibold text-rose-400">
+            <span className="shrink-0 text-xs font-semibold text-rose-400">
               {t(lang, 'noWeaponWarning')}
             </span>
           )}
         </div>
 
-        {/* 8-Slot Paper-Doll Grid: 4 left + Chibi center + 4 right */}
-        <div className="my-2 grid flex-1 grid-cols-12 items-center gap-2">
+        {/* 8-Slot Paper-Doll Grid */}
+        <div className="dark-scroll my-1.5 grid flex-1 grid-cols-12 items-center gap-1.5 overflow-y-auto">
           <div className="col-span-4 flex flex-col gap-1.5">
             {LEFT_SLOTS.map(renderSlotButton)}
           </div>
 
           <div className="col-span-4 flex flex-col items-center justify-center">
-            <ChibiPreview weaponClass={stats.weaponClass} size={112} />
-            <div className="mt-1 text-center text-[11px] font-semibold text-slate-200">
+            <ChibiPreview weaponClass={stats.weaponClass} size={88} />
+            <div className="mt-1 text-center text-xs font-semibold text-slate-100">
               {getClassLabel(lang, stats.weaponClass)}
             </div>
           </div>
@@ -138,42 +140,40 @@ export const EquipmentScreen: React.FC<EquipmentScreenProps> = ({
         </div>
 
         {/* Compact Computed Hero Stats */}
-        <div className="grid grid-cols-4 gap-1.5 border-t border-white/10 pt-2 text-[11px]">
-          <div className="rounded bg-white/[0.03] px-2 py-1">
-            <div className="text-slate-400">HP</div>
-            <div className="font-mono-num font-semibold text-emerald-300">{stats.maxHp}</div>
+        <div className="grid grid-cols-4 gap-1.5 border-t border-white/10 pt-1.5 text-xs">
+          <div className="rounded bg-white/[0.05] px-2 py-1">
+            <div className="text-[11px] text-slate-300">HP</div>
+            <div className="font-mono-num font-bold text-emerald-300">{stats.maxHp}</div>
           </div>
-          <div className="rounded bg-white/[0.03] px-2 py-1">
-            <div className="text-slate-400">DMG</div>
-            <div className="font-mono-num font-semibold text-rose-300">{stats.damage}</div>
+          <div className="rounded bg-white/[0.05] px-2 py-1">
+            <div className="text-[11px] text-slate-300">DMG</div>
+            <div className="font-mono-num font-bold text-rose-300">{stats.damage}</div>
           </div>
-          <div className="rounded bg-white/[0.03] px-2 py-1">
-            <div className="text-slate-400">CRIT</div>
-            <div className="font-mono-num font-semibold text-amber-300">
+          <div className="rounded bg-white/[0.05] px-2 py-1">
+            <div className="text-[11px] text-slate-300">CRIT</div>
+            <div className="font-mono-num font-bold text-amber-300">
               {Math.round(stats.critChance * 100)}%
             </div>
           </div>
-          <div className="rounded bg-white/[0.03] px-2 py-1">
-            <div className="text-slate-400">ARM</div>
-            <div className="font-mono-num font-semibold text-sky-300">{stats.armor}</div>
+          <div className="rounded bg-white/[0.05] px-2 py-1">
+            <div className="text-[11px] text-slate-300">ARM</div>
+            <div className="font-mono-num font-bold text-sky-300">{stats.armor}</div>
           </div>
         </div>
       </div>
 
       {/* Middle: Sanctuary Stash Grid */}
-      <div className="col-span-4 flex flex-col overflow-hidden rounded-xl border border-white/10 bg-[#150e24]/90 p-3">
-        <div className="mb-2 flex items-center justify-between gap-2 border-b border-white/10 pb-2">
+      <div className="col-span-4 flex flex-col overflow-hidden rounded-xl border border-white/15 bg-[#120b1f]/95 p-2.5">
+        <div className="mb-2 flex items-center justify-between gap-2 border-b border-white/10 pb-1.5">
           <div>
-            <h2 className="text-sm font-bold text-slate-100">{t(lang, 'stashHeader')}</h2>
-            <p className="font-mono-num text-[11px] text-slate-400">
-              {stash.length} / 120
-            </p>
+            <h2 className="text-xs font-bold text-white sm:text-sm">{t(lang, 'stashHeader')}</h2>
+            <p className="font-mono-num text-xs text-slate-300">{stash.length} / 120</p>
           </div>
           {commonCount > 0 && (
             <button
               type="button"
               onClick={onSellAllCommon}
-              className="flex items-center gap-1 whitespace-nowrap rounded-md border border-amber-500/35 bg-amber-950/35 px-2.5 py-1 text-[11px] font-semibold text-amber-200 transition hover:bg-amber-900/40"
+              className="flex items-center gap-1 whitespace-nowrap rounded-md border border-amber-500/45 bg-amber-950/45 px-2 py-1 text-xs font-semibold text-amber-200 transition hover:bg-amber-900/55"
             >
               <Trash2 className="h-3.5 w-3.5" />
               {t(lang, 'sellCommonAction')} ({commonCount})
@@ -182,11 +182,11 @@ export const EquipmentScreen: React.FC<EquipmentScreenProps> = ({
         </div>
 
         {stash.length === 0 ? (
-          <div className="flex flex-1 items-center justify-center p-4 text-center text-xs text-slate-500">
+          <div className="flex flex-1 items-center justify-center p-4 text-center text-xs text-slate-400">
             {t(lang, 'stashEmpty')}
           </div>
         ) : (
-          <div className="dark-scroll grid flex-1 auto-rows-max grid-cols-2 gap-1.5 overflow-y-auto pr-1">
+          <div className="dark-scroll grid flex-1 auto-rows-max grid-cols-1 gap-1.5 overflow-y-auto pr-1 sm:grid-cols-2">
             {stash.map((item) => {
               const style = RARITY_COLORS[item.rarity];
               const isSelected =
@@ -196,20 +196,19 @@ export const EquipmentScreen: React.FC<EquipmentScreenProps> = ({
                   key={item.id}
                   type="button"
                   onClick={() => setSelectedSource({ kind: 'stash', id: item.id })}
-                  className={`flex flex-col rounded-lg border px-2.5 py-2 text-left transition ${style.border} ${style.bg} ${
-                    isSelected ? 'ring-2 ring-amber-400/90' : 'hover:brightness-110'
+                  className={`flex flex-col rounded-lg border px-2.5 py-1.5 text-left transition ${style.border} ${style.bg} ${
+                    isSelected ? 'ring-2 ring-amber-400' : 'hover:brightness-110'
                   }`}
                 >
-                  <div className="flex items-center justify-between text-[10px] text-slate-400">
+                  <div className="flex items-center justify-between text-[11px] text-slate-300">
                     <span className="truncate">{getSlotLabel(lang, item.slot)}</span>
-                    <span className="font-mono-num text-slate-300">{item.power}</span>
+                    <span className="font-mono-num font-semibold text-white">{item.power}</span>
                   </div>
-                  <div className={`mt-0.5 truncate text-xs font-semibold ${style.text}`}>
+                  <div className={`mt-0.5 truncate text-xs font-bold ${style.text}`}>
                     {formatItemName(lang, item.nameKey, item.prefixKey)}
                   </div>
-                  <div className="mt-0.5 text-[10px] text-slate-400">
+                  <div className="mt-0.5 truncate text-[11px] text-slate-300">
                     {getRarityLabel(lang, item.rarity)}
-                    {item.weaponClass ? ` · ${getClassLabel(lang, item.weaponClass)}` : ''}
                   </div>
                 </button>
               );
@@ -219,17 +218,17 @@ export const EquipmentScreen: React.FC<EquipmentScreenProps> = ({
       </div>
 
       {/* Right: Item Details, Stat Compare & Actions */}
-      <div className="col-span-3 flex flex-col overflow-hidden rounded-xl border border-white/10 bg-[#150e24]/90 p-3">
+      <div className="col-span-3 flex flex-col overflow-hidden rounded-xl border border-white/15 bg-[#120b1f]/95 p-2.5">
         {!selectedItem ? (
-          <div className="flex flex-1 items-center justify-center p-4 text-center text-xs text-slate-500">
+          <div className="flex flex-1 items-center justify-center p-3 text-center text-xs text-slate-300">
             {t(lang, 'selectItemHint')}
           </div>
         ) : (
           <div className="dark-scroll flex flex-1 flex-col justify-between overflow-y-auto pr-0.5">
             <div>
-              <div className="text-[11px] text-slate-400">
+              <div className="text-xs text-slate-300">
                 {getSlotLabel(lang, selectedItem.slot)} ·{' '}
-                <span className={RARITY_COLORS[selectedItem.rarity].text}>
+                <span className={`font-semibold ${RARITY_COLORS[selectedItem.rarity].text}`}>
                   {getRarityLabel(lang, selectedItem.rarity)}
                 </span>
               </div>
@@ -242,21 +241,21 @@ export const EquipmentScreen: React.FC<EquipmentScreenProps> = ({
               </h3>
               {selectedItem.weaponClass && (
                 <div className="mt-1 flex items-center gap-1.5 text-xs font-semibold text-teal-300">
-                  <Swords className="h-3.5 w-3.5" />
-                  <span>{getClassLabel(lang, selectedItem.weaponClass)}</span>
+                  <Swords className="h-3.5 w-3.5 shrink-0" />
+                  <span className="truncate">{getClassLabel(lang, selectedItem.weaponClass)}</span>
                 </div>
               )}
 
-              <div className="font-mono-num mt-2 flex items-center gap-3 border-y border-white/10 py-1.5 text-xs">
-                <span className="text-amber-300">
+              <div className="font-mono-num mt-2 flex items-center gap-2 border-y border-white/10 py-1 text-xs">
+                <span className="font-semibold text-amber-300">
                   {t(lang, 'powerLabel')} {selectedItem.power}
                 </span>
                 {compareItem && (
                   <span
                     className={
                       selectedItem.power >= compareItem.power
-                        ? 'text-emerald-400'
-                        : 'text-rose-400'
+                        ? 'text-emerald-300'
+                        : 'text-rose-300'
                     }
                   >
                     ({selectedItem.power >= compareItem.power ? '+' : ''}
@@ -266,27 +265,27 @@ export const EquipmentScreen: React.FC<EquipmentScreenProps> = ({
               </div>
 
               {/* Base stats */}
-              <div className="mt-2 space-y-1 text-xs">
+              <div className="mt-1.5 space-y-1 text-xs">
                 {selectedItem.baseDamage && (
-                  <div className="flex justify-between text-slate-200">
+                  <div className="flex justify-between text-slate-100">
                     <span>{t(lang, 'baseDamageLabel')}</span>
-                    <span className="font-mono-num font-semibold text-rose-300">
+                    <span className="font-mono-num font-bold text-rose-300">
                       +{selectedItem.baseDamage}
                     </span>
                   </div>
                 )}
                 {selectedItem.baseArmor && (
-                  <div className="flex justify-between text-slate-200">
+                  <div className="flex justify-between text-slate-100">
                     <span>{t(lang, 'baseArmorLabel')}</span>
-                    <span className="font-mono-num font-semibold text-sky-300">
+                    <span className="font-mono-num font-bold text-sky-300">
                       +{selectedItem.baseArmor}
                     </span>
                   </div>
                 )}
                 {selectedItem.baseMaxHp && (
-                  <div className="flex justify-between text-slate-200">
+                  <div className="flex justify-between text-slate-100">
                     <span>{t(lang, 'baseHpLabel')}</span>
-                    <span className="font-mono-num font-semibold text-emerald-300">
+                    <span className="font-mono-num font-bold text-emerald-300">
                       +{selectedItem.baseMaxHp}
                     </span>
                   </div>
@@ -295,7 +294,7 @@ export const EquipmentScreen: React.FC<EquipmentScreenProps> = ({
 
               {/* Rolled Affixes */}
               {selectedItem.affixes.length > 0 && (
-                <div className="mt-2.5 space-y-1 border-t border-white/10 pt-2">
+                <div className="mt-2 space-y-1 border-t border-white/10 pt-1.5">
                   {selectedItem.affixes.map((af, idx) => (
                     <div
                       key={`${af.type}_${idx}`}
@@ -309,14 +308,14 @@ export const EquipmentScreen: React.FC<EquipmentScreenProps> = ({
               )}
 
               {/* Lore */}
-              <p className="mt-3 text-[11px] italic leading-relaxed text-slate-400">
+              <p className="mt-2 text-xs italic leading-relaxed text-slate-300">
                 {t(lang, selectedItem.loreKey)}
               </p>
 
               {/* Compare block when inspecting stash */}
               {compareItem && (
-                <div className="mt-3 rounded-lg border border-white/10 bg-black/25 p-2 text-[11px]">
-                  <div className="flex items-center gap-1 text-slate-400">
+                <div className="mt-2 rounded-lg border border-white/15 bg-black/35 p-2 text-xs">
+                  <div className="flex items-center gap-1 text-slate-300">
                     <Shield className="h-3 w-3" />
                     <span>{t(lang, 'compareEquipped')}</span>
                   </div>
@@ -327,7 +326,7 @@ export const EquipmentScreen: React.FC<EquipmentScreenProps> = ({
                   >
                     {formatItemName(lang, compareItem.nameKey, compareItem.prefixKey)}
                   </div>
-                  <div className="font-mono-num text-slate-400">
+                  <div className="font-mono-num text-slate-300">
                     {t(lang, 'powerLabel')} {compareItem.power}
                   </div>
                 </div>
@@ -335,7 +334,7 @@ export const EquipmentScreen: React.FC<EquipmentScreenProps> = ({
             </div>
 
             {/* Action Buttons */}
-            <div className="mt-3 flex flex-col gap-1.5 border-t border-white/10 pt-2.5">
+            <div className="mt-2.5 flex flex-col gap-1.5 border-t border-white/10 pt-2">
               {selectedSource?.kind === 'stash' ? (
                 <>
                   {selectedItem.slot === 'ring1' || selectedItem.slot === 'ring2' ? (
@@ -346,7 +345,7 @@ export const EquipmentScreen: React.FC<EquipmentScreenProps> = ({
                           onEquip(selectedItem, 'ring1');
                           setSelectedSource({ kind: 'equipped', slot: 'ring1' });
                         }}
-                        className="rounded-lg bg-rose-600 px-2 py-2 text-xs font-semibold text-white transition hover:bg-rose-500"
+                        className="rounded-lg bg-rose-600 px-2 py-1.5 text-xs font-semibold text-white transition hover:bg-rose-500"
                       >
                         {t(lang, 'equipRing1')}
                       </button>
@@ -356,7 +355,7 @@ export const EquipmentScreen: React.FC<EquipmentScreenProps> = ({
                           onEquip(selectedItem, 'ring2');
                           setSelectedSource({ kind: 'equipped', slot: 'ring2' });
                         }}
-                        className="rounded-lg bg-rose-600 px-2 py-2 text-xs font-semibold text-white transition hover:bg-rose-500"
+                        className="rounded-lg bg-rose-600 px-2 py-1.5 text-xs font-semibold text-white transition hover:bg-rose-500"
                       >
                         {t(lang, 'equipRing2')}
                       </button>
@@ -368,7 +367,7 @@ export const EquipmentScreen: React.FC<EquipmentScreenProps> = ({
                         onEquip(selectedItem);
                         setSelectedSource({ kind: 'equipped', slot: selectedItem.slot });
                       }}
-                      className="w-full rounded-lg bg-rose-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-rose-500"
+                      className="w-full rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-rose-500"
                     >
                       {t(lang, 'equipAction')}
                     </button>
@@ -380,7 +379,7 @@ export const EquipmentScreen: React.FC<EquipmentScreenProps> = ({
                       onSellItem(selectedItem);
                       setSelectedSource(null);
                     }}
-                    className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-amber-500/35 bg-amber-950/35 px-3 py-1.5 text-xs font-semibold text-amber-200 transition hover:bg-amber-900/45"
+                    className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-amber-500/45 bg-amber-950/45 px-3 py-1.5 text-xs font-semibold text-amber-200 transition hover:bg-amber-900/55"
                   >
                     <Coins className="h-3.5 w-3.5 text-amber-400" />
                     <span>
@@ -396,7 +395,7 @@ export const EquipmentScreen: React.FC<EquipmentScreenProps> = ({
                       onUnequip(selectedSource.slot);
                       setSelectedSource(null);
                     }}
-                    className="w-full rounded-lg border border-white/15 bg-white/5 px-3 py-2 text-xs font-semibold text-slate-200 transition hover:bg-white/10"
+                    className="w-full rounded-lg border border-white/20 bg-white/10 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-white/15"
                   >
                     {t(lang, 'unequipAction')}
                   </button>

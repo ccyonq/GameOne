@@ -722,7 +722,7 @@ export class GameEngine {
 
   private spawnEnemy(kind: EnemyKind, isElite: boolean, isBoss: boolean): void {
     const angle = Math.random() * Math.PI * 2;
-    const dist = 420 + Math.random() * 140;
+    const dist = 540 + Math.random() * 140;
     const x = Math.max(70, Math.min(WORLD_SIZE - 70, this.px + Math.cos(angle) * dist));
     const y = Math.max(70, Math.min(WORLD_SIZE - 70, this.py + Math.sin(angle) * dist));
 
@@ -1536,18 +1536,26 @@ export class GameEngine {
     const viewW = Math.max(320, rect.width);
     const viewH = Math.max(240, rect.height);
 
+    // Zoom out gently on short mobile landscape screens so gameplay has generous sightlines
+    const worldScale = Math.min(1, Math.max(0.68, viewH / 560));
+    const worldViewW = viewW / worldScale;
+    const worldViewH = viewH / worldScale;
+
     const shakeX = this.cameraShake > 0 ? (Math.random() - 0.5) * this.cameraShake : 0;
     const shakeY = this.cameraShake > 0 ? (Math.random() - 0.5) * this.cameraShake : 0;
-    const camX = this.px - viewW / 2 + shakeX;
-    const camY = this.py - viewH / 2 + shakeY;
+    const camX = this.px - worldViewW / 2 + shakeX;
+    const camY = this.py - worldViewH / 2 + shakeY;
+
+    this.ctx.save();
+    this.ctx.scale(worldScale, worldScale);
 
     // 1. Temple ground & Thai folklore props
     drawArenaGround(
       this.ctx,
       camX,
       camY,
-      viewW,
-      viewH,
+      worldViewW,
+      worldViewH,
       WORLD_SIZE,
       this.elapsedSec,
       this.props
@@ -1593,6 +1601,7 @@ export class GameEngine {
       this.elapsedSec
     );
 
+    this.ctx.restore();
     this.ctx.restore();
 
     // 6. Atmospheric Blood-Moon Vignette
